@@ -16,20 +16,26 @@ Vocabulario del proyecto. Buena parte solo vivía en comentarios del código.
   → [[categorias]] · [[007-subcategorias-normalizadas-en-servidor]]
 - **Archivar** — marcar `archived: true`. Sustituye al borrado para no huérfanar movimientos
   antiguos. Los selects muestran las activas *más* la que ya tuviera el movimiento en edición.
-- **Periodo** — mes o año, según `prefs.periodMode`. → [[periodos]]
-- **Semana 1-5** — semana *por día natural del mes*, no de calendario: 1-7 → 1, 8-14 → 2 … 29-31 → 5.
-  La comparten el gráfico y la tabla semanal a propósito.
+- **Periodo** — ciclo o año, según `prefs.periodMode`. → [[periodos]]
+- **Ciclo** — el "mes" de la app: empieza el día que cobras, no el 1. Se etiqueta `'YYYY-MM'` **por el
+  mes en que termina**, así que con ancla 26 el ciclo `2026-08` va del 26 de julio al 25 de agosto.
+  → [[012-mes-financiero-anclado-al-cobro]]
+- **Ancla** (`prefs.cycleStartDay`, 1..28) — el día en que empieza el ciclo. **1 = mes natural**, que es
+  el default y el comportamiento con el que nació la app.
+- **Semana 1-5** — semana *por día transcurrido del ciclo*, no de calendario: los siete primeros días del
+  ciclo son la S1. Con el ancla en 1 coincide con el día del mes. La comparten el gráfico y la tabla
+  semanal a propósito.
 - **Recuperados** — categoría archivada que `repairDanglingRefs` crea (una por tipo) para adoptar
   movimientos cuya categoría ya no existe, y que así las FK de Postgres los acepten. → [[sync]]
 
 ## Patrimonio
 
-> ⚠️ Vocabulario de un **diseño propuesto**, todavía sin implementar. → [[patrimonio]]
+> Implementado por completo. → [[patrimonio]]
 
 - **Cuenta** — un contenedor de dinero: corriente, broker, hipoteca, tarjeta. Declara si es **activo o
   pasivo** (de ahí el signo, que nunca se teclea), si es **de inversión** y si es **líquida**. Como las
   categorías, **se archiva, nunca se borra**.
-- **Cierre** — el saldo de *una cuenta* en *un mes* (`YYYY-MM`). Es la foto manual que manda sobre los
+- **Cierre** — el saldo de *una cuenta* en *un ciclo* (`YYYY-MM`). Es la foto manual que manda sobre los
   movimientos. **Ojo: no es lo mismo que un *snapshot*** (ver Sincronización, más abajo), que en este
   proyecto significa el estado completo del servidor.
 - **Aportado** — dinero propio que entró en una cuenta ese mes. Solo se pregunta en cuentas de inversión,

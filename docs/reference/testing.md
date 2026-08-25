@@ -23,7 +23,7 @@ Los nombres de `describe`/`it` están en **español**, como el resto de lo que l
 
 | Fichero | Qué cubre |
 |---|---|
-| `calculations.test.ts` | `summary`, `filterPeriod`, `topCategories`, `weekOfMonth`/`weeksInMonth`, `weeklyBreakdown` |
+| `calculations.test.ts` | `summary`, `filterPeriod`, `topCategories`, `weekOfCycle`/`weeksInCycle`, `weeklyBreakdown`, el bloque `ciclo mensual` y el patrimonio |
 | `sync.test.ts` | El grande (352 líneas): funciones puras **y** el motor con Supabase mockeado |
 | `syncCopy.test.ts` | El copy de cada estado del sync |
 | `db.test.ts` | Persistencia, orden del outbox, `replaceLocalData`, parches de `meta` |
@@ -97,3 +97,10 @@ Todo eso vive en [[qa-playbook]].
    El **type-check vive en `npm run build`** (`tsc -b`), no en un script aparte.
 
 Related: [[qa-playbook]] · [[comandos-y-entorno]] · [[calculations]] · [[sync]]
+
+## El ancla 1 es la red de seguridad del ciclo
+
+Los casos que existían antes de [[012-mes-financiero-anclado-al-cobro]] siguen ahí **con sus mismos
+valores esperados**, pasando `1` como ancla: eso *es* la prueba de que introducir el ciclo no cambió nada
+para quien no lo toca. Al añadir un caso al bloque `ciclo mensual`, mantén los dos lados —lo que hace el
+ancla nueva y lo que sigue haciendo la 1—, o la red deja de cubrir.

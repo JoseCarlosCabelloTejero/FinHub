@@ -105,8 +105,13 @@ tarjeta, ignorando el broker y la hipoteca. No hace falta un segundo atributo de
 
 ### Cierre
 
-El valor de **una cuenta** en **un mes**. El grano es la pareja `(cuenta, mes)`, con el mes en formato
+El valor de **una cuenta** en **un ciclo**. El grano es la pareja `(cuenta, mes)`, con el mes en formato
 `YYYY-MM`. No hay granularidad diaria, y eso es un no objetivo, no una limitación pendiente.
+
+> Desde [[012-mes-financiero-anclado-al-cobro]] ese `YYYY-MM` es un **ciclo**, no un mes natural: con el
+> ancla en 26, el cierre `2026-08` es la foto del 26 de agosto, tomada **antes** de que entre la nómina.
+> La etiqueta no cambió de forma, solo qué días abarca, así que el esquema, los ids y el sync se quedaron
+> exactamente igual.
 
 - **Saldo** — siempre positivo. El signo ya lo puso la cuenta.
 - **Aportado** — dinero *propio* que entró en esa cuenta ese mes. Solo se pregunta en cuentas de
@@ -337,10 +342,14 @@ activos / pasivos.
    sea siempre posible.
 3. **Teclear un pasivo en negativo.** Imposible por diseño: el signo lo pone la cuenta y el campo solo
    admite positivos.
-4. **Confundir la fecha de un cierre con la de un movimiento.** Un cierre es un mes (`YYYY-MM`), no un día;
-   los cierres no pasan por el filtrado de periodo tal cual → [[periodos]]
+4. **Confundir la fecha de un cierre con la de un movimiento.** Un cierre es un ciclo (`YYYY-MM`), no un
+   día; los cierres no pasan por el filtrado de periodo tal cual → [[periodos]]
 5. **La presión de meter tickers, cantidades y precios de entrada.** Es no objetivo y la línea roja se
    escribe explícita, porque la tentación va a existir en cuanto el módulo funcione.
+6. **Tomar la foto después de cobrar.** El ingreso estaría en el saldo, pero su movimiento pertenece ya al
+   ciclo siguiente: saldría un descuadre del tamaño de una nómina todos los meses. Mitigado con copy en el
+   ritual y no con una validación, porque el dato sigue siendo legítimo
+   → [[012-mes-financiero-anclado-al-cobro]]
 
 ## Lo que este diseño NO resuelve
 
@@ -357,4 +366,4 @@ activos / pasivos.
 Del orden de **3 a 8 cuentas**. Es lo que hace viable el ritual manual y lo que descarta la visualización
 por cuenta de la sección 12. Con bastantes más, el ritual mensual habría que rediseñarlo.
 
-Related: [[movimientos]] · [[periodos]] · [[calculations]] · [[sync-model]] · [[categorias]] · [[design-system]] · [[glossary]]
+Related: [[movimientos]] · [[periodos]] · [[calculations]] · [[sync-model]] · [[categorias]] · [[design-system]] · [[glossary]] · [[012-mes-financiero-anclado-al-cobro]]

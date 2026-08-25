@@ -34,7 +34,7 @@ base ni conoce sus stores: [[sync]] y [[ui-app]] solo llaman a las funciones de 
 | `saveMovement` / `removeMovement` | Escritura cruda. **La UI no las llama**: usa las `*Synced` de [[sync]] |
 | `saveCategory` / `getCategory` | Idem. `getCategory` la usa `diffCategoryDoc` para comparar |
 | `saveAccount` / `saveClosing` | Escritura cruda de [[patrimonio]]. Misma regla: la UI usa las `*Synced` |
-| `savePreferences` / `loadPreferences` | Store `preferences`, clave `'main'` → [[preferencias]] |
+| `savePreferences` / `loadPreferences` | Store `preferences`, clave `'main'`. La lectura **mezcla con `DEFAULT_PREFERENCES`**, igual que `getSyncMeta`, para que un registro viejo no llegue sin los campos nuevos → [[preferencias]] |
 | `bootstrapData` / `clearAllData` | Siembra y borrado total |
 | `replaceLocalData(compute)` | Aplica un snapshot del servidor sobre la caché (ver abajo) |
 | `enqueueOutbox` / `readOutbox` / `deleteOutboxOp` / `clearOutbox` | La cola de subida |

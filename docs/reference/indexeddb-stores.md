@@ -20,7 +20,7 @@ subidos → [[010-modo-demo]].
 |---|---|---|---|---|
 | `movements` | `id` | in-line (`keyPath`) | `Movement` | `date`, `type` |
 | `categories` | `id` | in-line (`keyPath`) | `Category` (con subcategorías embebidas) | — |
-| `preferences` | `'main'` | out-of-line | `Preferences` | — |
+| `preferences` | `'main'` | out-of-line | `Preferences` | — (se lee mezclado con sus defaults) |
 | `outbox` | `seq` | out-of-line **autoincremental** | `OutboxOp` | — |
 | `meta` | `'sync'` | out-of-line | `SyncMeta` | — |
 | `accounts` | `id` | in-line (`keyPath`) | `Account` | — |

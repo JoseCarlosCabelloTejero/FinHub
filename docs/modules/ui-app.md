@@ -109,7 +109,7 @@ crear una segunda.
 ## Páginas
 
 - **`Summary`** — `PeriodBar` + 4 `Stat` (ingresos, gastos, ahorro, tasa) + 3 gráficos en `Suspense`.
-- **`Weekly`** — la tabla gasto × semana. **Ignora `prefs.periodMode` a propósito** (siempre por mes),
+- **`Weekly`** — la tabla gasto × semana. **Ignora `prefs.periodMode` a propósito** (siempre por ciclo),
   así navegar aquí no cambia el modo del Resumen; lo que sí comparte es `selectedDate`. Las celdas
   vacías se pintan como guion, no como "0,00 €": en una rejilla de 8 columnas los ceros tapan los
   importes reales.
@@ -144,6 +144,27 @@ navegación con el mismo síntoma — y ahí importa más, porque el aviso de me
 
 En la cabecera, el botón "Nuevo movimiento" se oculta en Categorías **y en Patrimonio**: en ninguna de las
 dos se registran movimientos, y el modal aparecería sobre una pantalla que no tiene nada que ver.
+
+### `PeriodBar` y el ajuste del ciclo
+
+La barra compartida por `Summary` y `Weekly`. Con `modes={false}` (la vista Semanal) desaparece el
+selector Mes/Año y las flechas se mueven siempre de ciclo en ciclo, sin tocar el `periodMode` global.
+
+Bajo el título va el **rango real del periodo** (`26 jul – 25 ago`), y ese rango **es** el control del
+ancla: un `<details>` que despliega un `<input type="number" min=1 max=28>` sobre `prefs.cycleStartDay`
+→ [[periodos]] · [[012-mes-financiero-anclado-al-cobro]]
+
+- **`<details>` y no un popover**: es el patrón que ya usan los bloques explicativos de `Patrimonio`, y
+  trae gratis el foco, el teclado y el cierre sin inventarse un clic-fuera. El `<summary>` ya es un botón
+  accesible de serie.
+- **El panel flota** (`position: absolute`): si empujara el contenido, abrir el ajuste movería la pantalla
+  entera de sitio.
+- **El rango se enseña siempre, también con el ancla en 1** (`1 – 31 ago`). Es el único sitio donde se
+  descubre el ajuste, y sin él «agosto» significaría algo que no está escrito en ninguna parte.
+- No hay estado nuevo: `onChange` hace `setPrefs`, y el autoguardado de las preferencias ya existente se
+  encarga del resto → [[preferencias]]
+- Va en escala de grises: es **nivel**, no flujo, y el verde y el rojo siguen reservados a ingreso y
+  gasto → [[design-system]]
 
 ## `Patrimonio` (`src/Patrimonio.tsx`)
 
@@ -211,8 +232,9 @@ preseleccionado**, para rellenar hacia delante. Eso es lo que obligó a subir el
 
 El requisito duro son **dos minutos**, y de ahí sale casi todo:
 
-- **Selector de mes propio** (no `PeriodBar` ni `prefs`): un cierre es un mes `YYYY-MM`, no una fecha, así
-  que navegar aquí no toca el periodo del Resumen. Hacia atrás sin límite —rellenar el histórico y
+- **Selector de mes propio** (no `PeriodBar` ni `prefs`): un cierre es un ciclo `YYYY-MM`, no una fecha,
+  así que navegar aquí no toca el periodo del Resumen. Lo que sí baja por props desde `App` es
+  `cycleStartDay`, porque el ciclo en curso y el puente del descuadre lo necesitan → [[periodos]] Hacia atrás sin límite —rellenar el histórico y
   **corregir un cierre pasado** son requisitos del dominio—; hacia delante la flecha se desactiva en el mes
   en curso. El estado vive en `Patrimonio` y no en `Closings`, porque el aviso del Nivel tiene que poder
   abrir el cierre en un mes concreto.
@@ -220,6 +242,10 @@ El requisito duro son **dos minutos**, y de ahí sale casi todo:
   consigue con `key={month}` sobre `Closings` —remontar es el idioma de React para "resetea el estado
   cuando cambia esta prop"—, y así da igual que el cambio venga de las flechas o del aviso del Nivel. Un
   efecto que limpiara el borrador sería además `setState` dentro de `useEffect`, que el lint prohíbe.
+- **La foto es la del final del ciclo**, y el `hint` lo dice: *«a 25 ago, antes de que entre la nómina del
+  periodo siguiente»*. No es adorno de copy — si la foto se toma **después** de cobrar, el ingreso está en
+  el saldo pero su movimiento pertenece ya al ciclo siguiente, y saldría un descuadre del tamaño de una
+  nómina todos los meses. Con el ancla en 1 la coletilla no se pinta, porque no aplica.
 - **El campo va vacío, con el último saldo conocido como `placeholder` gris.** Nunca prerrellenado:
   arrastraría en silencio el número del mes pasado a la serie cada vez que te saltas una cuenta. Un campo
   vacío significa *no revisado*, y eso es información.
