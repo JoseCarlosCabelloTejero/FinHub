@@ -320,6 +320,8 @@ button.sync-chip:hover {
   white-space: nowrap;
 }
 .cycle-setting > summary::-webkit-details-marker { display: none }
+/* El mismo rango, en Patrimonio, donde es informativo y no un control. */
+.cycle-range { color: var(--muted); font-size: 12px; text-transform: none; white-space: nowrap }
 .cycle-setting > summary:hover { color: var(--text-2) }
 /* Flotante y centrado: si empujara el contenido, abrir el ajuste movería toda la pantalla de sitio. */
 .cycle-setting > div {

@@ -150,11 +150,14 @@ function Closings({accounts,closings,month,setMonth,cycleStartDay,reload,onNotic
     for(const op of ops)await saveClosingSynced(op);
     setDraft({}); await reload(); setSaving(false); onNotice(`Cierre de ${monthLabel(month)} guardado`);
   };
-  return <><section className="period-bar"><span/><div className="period-nav"><button aria-label="Mes anterior" onClick={()=>go(-1)}>‹</button><strong>{monthLabel(month)}</strong><button aria-label="Mes siguiente" onClick={()=>go(1)} disabled={isCurrent}>›</button></div></section>
+  // El rango bajo el título, igual que en la PeriodBar del Resumen: con el ancla puesta, "julio" es un
+  // ciclo que termina en agosto, y sin el rango a la vista teclear el saldo correcto es adivinar.
+  const range=rangeLabel(cycleBounds(month,cycleStartDay));
+  return <><section className="period-bar"><span/><div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>go(-1)}>‹</button><div className="period-title"><strong>{monthLabel(month)}</strong><small className="cycle-range">{range}</small></div><button aria-label="Periodo siguiente" onClick={()=>go(1)} disabled={isCurrent}>›</button></div></section>
   {/* El "antes de que entre la nómina" no es un detalle de copy: si la foto se toma DESPUÉS de cobrar,
       el ingreso está en el saldo pero su movimiento pertenece ya al ciclo siguiente, y el descuadre
       saldría del tamaño de una nómina todos los meses. Con ancla 1 la frase sobra y no se pinta. */}
-  <p className="hint">Escribe el saldo real de cada cuenta, siempre en positivo, <b>a {rangeLabel(cycleBounds(month,cycleStartDay)).split(' – ')[1]}</b>{cycleStartDay===1?'':', antes de que entre la nómina del periodo siguiente'}. Un campo vacío significa <b>no revisado</b> y no se guarda{isCurrent?'':', y rellenar un periodo pasado es igual de válido'}.</p>
+  <p className="hint">Escribe el saldo real de cada cuenta, siempre en positivo, <b>a {range.split(' – ')[1]}</b>{cycleStartDay===1?'':', antes de que entre la nómina del periodo siguiente'}. Un campo vacío significa <b>no revisado</b> y no se guarda{isCurrent?'':', y rellenar un periodo pasado es igual de válido'}.</p>
   <section className="closing-list">{accounts.map(account=>{const value=field(account);const hint=hints.find(c=>c.accountId===account.id);const reviewed=parseAmount(value.balance)!==null;
     return <div className="closing-row" key={account.id} role="group" aria-label={account.name}>
       <div className="closing-name"><strong>{account.name}</strong>{reviewed?null:<span className="tag">Sin revisar</span>}</div>

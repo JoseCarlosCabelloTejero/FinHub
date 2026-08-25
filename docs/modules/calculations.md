@@ -27,21 +27,25 @@ lo pone `prefs.cycleStartDay` (**1..28**; 1 = mes natural) y baja como parámetr
 |---|---|
 | `CYCLE_DAY_MAX` / `clampCycleDay(day)` | El tope 28 y el recorte a `1..28` (los días que **todos** los meses tienen) |
 | `cycleAround(date, anchor)` | `{ start, end }` del ciclo que contiene una fecha, extremos incluidos |
-| `cycleOf(date, anchor)` | La etiqueta `'yyyy-MM'` de su ciclo, **por el mes en que termina** |
+| `cycleOf(date, anchor)` | La etiqueta `'yyyy-MM'` de su ciclo, **por el mes en que empieza** |
 | `cycleBounds(month, anchor)` | El camino inverso: los límites del ciclo con esa etiqueta |
 | `currentCycle(anchor)` | El ciclo en curso |
 | `rangeLabel({start, end})` | `'26 jul – 25 ago'`, con año si el ciclo cruza diciembre |
 
-`cycleBounds` se apoya en que **el día 1 del mes etiquetado cae siempre dentro de su ciclo** para
-cualquier ancla de 1 a 28: es lo que evita un caso especial y lo que mantiene válido el puente de
-`unclassified()`. Tiene test de propiedad.
+`cycleBounds` y `cycleOf` son inversas exactas porque las dos salen del mismo primer día. Tiene test de
+propiedad: `cycleBounds(cycleOf(d, a), a)` contiene `d` para cualquier fecha y cualquier ancla.
+
+> ⚠️ **El día 1 del mes etiquetado NO pertenece a su ciclo**: con ancla 26, el 1 de enero está en el de
+> diciembre. Para los movimientos de un ciclo dado por su etiqueta hay que usar `filterCycle` (abajo), y
+> **nunca** `filterPeriod(items, \`${month}-01\`, …)`, que se dejaría un ciclo entero fuera sin avisar.
 
 ## Periodo
 
 | Función | Qué devuelve |
 |---|---|
 | `periodBounds(date, mode, anchor)` | `{ start, end }` del ciclo, o del año como **los doce ciclos** |
-| `filterPeriod(items, date, mode, anchor)` | Los movimientos dentro del periodo |
+| `filterPeriod(items, date, mode, anchor)` | Los movimientos dentro del periodo de una **fecha** |
+| `filterCycle(items, month, anchor)` | Los movimientos de un ciclo dado por su **etiqueta** `'yyyy-MM'` |
 | `summary(items)` | `{ income, expenses, savings, rate }` — `rate` es 0 si no hay ingresos (**nunca dividir entre cero**) |
 | `weekOfCycle(date, anchor)` | Semana 1-5 **por día transcurrido del ciclo** |
 | `weeksInCycle(date, anchor)` | Columnas reales del ciclo: 4 cuando dura 28 días, 5 en el resto |
@@ -54,7 +58,7 @@ quedara en silencio en el mes natural, y así el compilador señala todas.
 divergieran, el gráfico y la tabla contarían el mismo gasto en semanas distintas. → [[periodos]]
 
 En modo año `trendData` agrupa por `cycleOf()` y no por el mes natural de la fecha: con ancla 26 un gasto
-del 28 de diciembre pertenece al ciclo de enero, y `getMonth()` lo pintaría en «dic».
+del 20 de enero pertenece al ciclo de diciembre, y `getMonth()` lo pintaría en «ene».
 
 ## `weeklyBreakdown(items, categories, date, anchor)`
 
@@ -180,8 +184,8 @@ Tres decisiones que no son obvias:
 - **El ahorro real se toma de `monthDelta().realSavings`, no se recalcula.** Dos cálculos paralelos de la
   misma variación acabarían divergiendo y romperían la identidad Δ = ahorro + rentabilidad. Misma razón
   por la que `monthDelta` e `investmentReturns` comparten `monthPairs`.
-- **El ahorro contable es `summary(filterPeriod(movements, `${month}-01`, 'month', anchor)).savings`**, y
-  es la **única unión permitida entre el mundo mes y el mundo fecha** de todo el bloque. Los movimientos
+- **El ahorro contable es `summary(filterCycle(movements, month, anchor)).savings`**, y es la **única
+  unión permitida entre el mundo mes y el mundo fecha** de todo el bloque. Los movimientos
   viven en días; el cierre, en ciclos. Tiene que ir con el **mismo ancla** que el resto de la app: si los
   movimientos se agruparan por ciclo y los cierres por mes natural, esto compararía dos ventanas distintas
   y el descuadre mentiría todos los meses → [[012-mes-financiero-anclado-al-cobro]]

@@ -109,9 +109,10 @@ El valor de **una cuenta** en **un ciclo**. El grano es la pareja `(cuenta, mes)
 `YYYY-MM`. No hay granularidad diaria, y eso es un no objetivo, no una limitación pendiente.
 
 > Desde [[012-mes-financiero-anclado-al-cobro]] ese `YYYY-MM` es un **ciclo**, no un mes natural: con el
-> ancla en 26, el cierre `2026-08` es la foto del 26 de agosto, tomada **antes** de que entre la nómina.
-> La etiqueta no cambió de forma, solo qué días abarca, así que el esquema, los ids y el sync se quedaron
-> exactamente igual.
+> ancla en 26, el cierre `2026-07` cubre del 26 de julio al 25 de agosto, y su foto se toma el 26 de
+> agosto, **antes** de que entre la nómina siguiente. La etiqueta no cambió de forma, solo qué días
+> abarca, así que el esquema, los ids y el sync se quedaron exactamente igual — pero el cruce a los
+> movimientos sí, y va por `filterCycle` → [[calculations]]
 
 - **Saldo** — siempre positivo. El signo ya lo puso la cuenta.
 - **Aportado** — dinero *propio* que entró en esa cuenta ese mes. Solo se pregunta en cuentas de

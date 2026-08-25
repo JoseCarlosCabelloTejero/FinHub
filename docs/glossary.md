@@ -18,7 +18,8 @@ Vocabulario del proyecto. Buena parte solo vivía en comentarios del código.
   antiguos. Los selects muestran las activas *más* la que ya tuviera el movimiento en edición.
 - **Periodo** — ciclo o año, según `prefs.periodMode`. → [[periodos]]
 - **Ciclo** — el "mes" de la app: empieza el día que cobras, no el 1. Se etiqueta `'YYYY-MM'` **por el
-  mes en que termina**, así que con ancla 26 el ciclo `2026-08` va del 26 de julio al 25 de agosto.
+  mes en que empieza** —el de la nómina que lo abre—, así que con ancla 26 el ciclo `2026-07` va del 26
+  de julio al 25 de agosto. Ojo: el día 1 de julio **no** pertenece a ese ciclo.
   → [[012-mes-financiero-anclado-al-cobro]]
 - **Ancla** (`prefs.cycleStartDay`, 1..28) — el día en que empieza el ciclo. **1 = mes natural**, que es
   el default y el comportamiento con el que nació la app.

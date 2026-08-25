@@ -22,12 +22,17 @@ sin el ingreso que los paga hasta la última semana. El porqué y las alternativ
   incluidos**. `filterPeriod()` filtra con `isWithinInterval` sobre ellos.
 - `cycleOf(date, anchor)` da la etiqueta `'yyyy-MM'` del ciclo de una fecha, y `cycleBounds(month,
   anchor)` hace el camino inverso.
-- **El ciclo se etiqueta por el mes en que TERMINA.** Con ancla 26, el ciclo `2026-08` va del 26 de julio
-  al 25 de agosto: es donde se gasta ese dinero.
+- **El ciclo se etiqueta por el mes en que EMPIEZA**, que es el de la nómina que lo abre. Con ancla 26, el
+  ciclo `2026-07` va del 26 de julio al 25 de agosto.
 
-> ⚠️ La propiedad que sostiene el diseño: **el día 1 del mes etiquetado cae siempre dentro de su ciclo**,
-> sea cual sea el ancla de 1 a 28. Es lo que mantiene válido el puente `${month}-01` de `unclassified()`
-> sin ningún caso especial → [[calculations]]. Tiene test.
+> ⚠️ **El día 1 del mes etiquetado NO pertenece a su ciclo.** Con ancla 26, el 1 de enero está en el ciclo
+> de diciembre. De ahí dos reglas que hay que respetar o el fallo es silencioso —cuenta de menos, no
+> revienta—:
+>
+> - Para los movimientos de un ciclo dado por su etiqueta, **`filterCycle(items, month, anchor)`**, nunca
+>   `filterPeriod(items, \`${month}-01\`, …)` → [[calculations]]
+> - Para el título de una pantalla, **`cycleOf(selectedDate, anchor)`**, nunca el mes de `selectedDate`:
+>   el 15 de agosto con ancla 26 pertenece al ciclo de julio.
 
 El rango 1..28 es el de los días que *todos* los meses tienen: con 29-31, el ciclo de febrero no tendría
 inicio. `clampCycleDay()` lo impone y la `PeriodBar` no deja teclear fuera.
@@ -35,7 +40,7 @@ inicio. `clampCycleDay()` lo impone y la `PeriodBar` no deja teclear fuera.
 ## El año son los doce ciclos
 
 `periodBounds(date, 'year', anchor)` va del inicio del ciclo `YYYY-01` al final del `YYYY-12`. Con ancla
-26, 2026 va del **26 de diciembre de 2025 al 25 de diciembre de 2026**.
+26, 2026 va del **26 de enero de 2026 al 25 de enero de 2027**.
 
 No es cosmética: si el año fuera el natural, la suma de los doce meses dejaría de cuadrar con el total
 del año y el mismo gasto entraría o no según la vista. Hay test de esa suma.
@@ -74,7 +79,7 @@ de modo que cambiar de periodo en una vista te deja en el mismo en la otra. Por 
 
 ## El rango siempre a la vista
 
-La `PeriodBar` pinta el título (**«agosto 2026»**) y debajo el rango real (**«26 jul – 25 ago»**), que es
+La `PeriodBar` pinta el título (**«julio 2026»**) y debajo el rango real (**«26 jul – 25 ago»**), que es
 además el `<summary>` del control del ancla → [[ui-app]]. Se muestra **también con ancla 1**: es el único
 sitio donde se descubre el ajuste, y sin él «agosto» significaría algo que no está escrito en ninguna
 parte. Lo formatea `rangeLabel()`, que añade el año cuando el ciclo cruza diciembre.
@@ -90,8 +95,8 @@ está en `summary().rate`, que devuelve 0 sin ingresos.
 `trendData()` produce 5 puntos (`S1`…`S5`) en modo ciclo y 12 (`ene`…`dic`) en modo año, siempre con
 todos los puntos aunque estén a cero, para que el eje no salte entre periodos.
 
-En modo año agrupa por **`cycleOf()`**, no por el mes natural de la fecha: con ancla 26 un gasto del 28
-de diciembre pertenece al ciclo de enero, y agruparlo por `getMonth()` lo pintaría en «dic», al otro
+En modo año agrupa por **`cycleOf()`**, no por el mes natural de la fecha: con ancla 26 un gasto del 20
+de enero pertenece al ciclo de diciembre, y agruparlo por `getMonth()` lo pintaría en «ene», al otro
 extremo del eje.
 
 Related: [[012-mes-financiero-anclado-al-cobro]] · [[calculations]] · [[preferencias]] · [[movimientos]] · [[charts]] · [[patrimonio]]

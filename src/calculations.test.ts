@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { available, closingId, closingsByMonth, filterPeriod, investmentReturns, latestClosings, monthCompleteness, monthDelta, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, shiftMonth, summary, topCategories, unclassified, unclassifiedByAccount, weeklyBreakdown, weekOfCycle, weeksInCycle, cycleAround, cycleBounds, cycleOf, clampCycleDay, periodBounds, rangeLabel, trendData } from './calculations';
+import { available, closingId, closingsByMonth, filterPeriod, investmentReturns, latestClosings, monthCompleteness, monthDelta, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, shiftMonth, summary, topCategories, unclassified, unclassifiedByAccount, weeklyBreakdown, weekOfCycle, weeksInCycle, cycleAround, cycleBounds, cycleOf, clampCycleDay, filterCycle, periodBounds, rangeLabel, trendData } from './calculations';
 import { EPOCH_UPDATED_AT } from './data';
 import { CATEGORY_LIMIT } from './theme';
 import type { Account, Category, Closing, Movement } from './types';
@@ -190,9 +190,12 @@ describe('ciclo mensual',()=>{
   const dia=(bounds:{start:Date;end:Date})=>[bounds.start,bounds.end].map(d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
 
   it('con ancla 1 el ciclo es el mes natural',()=>expect(dia(cycleAround('2026-04-10',1))).toEqual(['2026-04-01','2026-04-30']));
-  it('con ancla 26 el ciclo de agosto va del 26 de julio al 25 de agosto',()=>expect(dia(cycleBounds('2026-08',26))).toEqual(['2026-07-26','2026-08-25']));
+  it('con ancla 26 el ciclo de julio va del 26 de julio al 25 de agosto',()=>expect(dia(cycleBounds('2026-07',26))).toEqual(['2026-07-26','2026-08-25']));
   // La frontera es el sentido entero del cambio: la nómina del 26 abre el ciclo en vez de cerrarlo.
-  it('el día 25 cae en el ciclo de julio y el 26 ya en el de agosto',()=>{expect(cycleOf('2026-07-25',26)).toBe('2026-07');expect(cycleOf('2026-07-26',26)).toBe('2026-08')});
+  it('el día 25 cae en el ciclo de junio y el 26 ya en el de julio',()=>{expect(cycleOf('2026-07-25',26)).toBe('2026-06');expect(cycleOf('2026-07-26',26)).toBe('2026-07')});
+  // El ciclo se llama como el mes en que EMPIEZA, así que una fecha de agosto pertenece al de julio.
+  // Es la trampa que obliga a sacar el título de la barra de `cycleOf` y no del mes de `selectedDate`.
+  it('una fecha de agosto pertenece al ciclo de julio',()=>expect(cycleOf('2026-08-15',26)).toBe('2026-07'));
   it('con ancla 1 la etiqueta del ciclo es el mes de la fecha',()=>expect(cycleOf('2026-07-26',1)).toBe('2026-07'));
   it('incluye los dos extremos del ciclo',()=>expect(filterPeriod([movement('expense',1,'2026-07-26'),movement('expense',1,'2026-08-25'),movement('expense',1,'2026-08-26')],'2026-08-01','month',26)).toHaveLength(2));
   // El día 1 del mes etiquetado siempre cae dentro de su ciclo: es lo que mantiene válido el puente
@@ -203,37 +206,44 @@ describe('ciclo mensual',()=>{
   it('agrupa la cola del ciclo en la semana 5',()=>expect(weekOfCycle('2026-08-25',26)).toBe(5));
   it('da 4 semanas cuando el ciclo dura 28 días',()=>expect(weeksInCycle('2026-03-01',28)).toBe(4));
   // Febrero es la razón de acotar el ancla a 28: con 29-31 el ciclo de marzo no tendría inicio.
-  it('con ancla 28 el ciclo de marzo empieza el 28 de febrero',()=>expect(dia(cycleBounds('2026-03',28))).toEqual(['2026-02-28','2026-03-27']));
+  it('con ancla 28 el ciclo de febrero empieza el 28 de febrero',()=>expect(dia(cycleBounds('2026-02',28))).toEqual(['2026-02-28','2026-03-27']));
   it('recorta el ancla al rango que todos los meses tienen',()=>{expect(clampCycleDay(31)).toBe(28);expect(clampCycleDay(0)).toBe(1);expect(clampCycleDay(NaN)).toBe(1)});
 
   // El año son los doce ciclos, no el año natural: si no, la suma de los doce meses dejaría de cuadrar
   // con el total del año y el mismo gasto saldría o no saldría según la vista.
-  it('el año con ancla 26 va del 26 de diciembre al 25 de diciembre',()=>expect(dia(periodBounds('2026-04-10','year',26))).toEqual(['2025-12-26','2026-12-25']));
+  it('el año con ancla 26 va del 26 de enero al 25 de enero',()=>expect(dia(periodBounds('2026-04-10','year',26))).toEqual(['2026-01-26','2027-01-25']));
   it('el año es exactamente la suma de sus doce ciclos',()=>{
     const items=Array.from({length:12},(_,i)=>movement('expense',10,`2026-${String(i+1).padStart(2,'0')}-27`));
-    const meses=Array.from({length:12},(_,i)=>summary(filterPeriod(items,`2026-${String(i+1).padStart(2,'0')}-01`,'month',26)).expenses);
+    // Por etiqueta, con `filterCycle`. Enumerarlos con `${mes}-01` como fecha representativa se dejaría
+    // uno fuera: con ancla 26, el 1 de enero pertenece al ciclo de diciembre.
+    const meses=Array.from({length:12},(_,i)=>summary(filterCycle(items,`2026-${String(i+1).padStart(2,'0')}`,26)).expenses);
     expect(meses.reduce((n,x)=>n+x,0)).toBe(summary(filterPeriod(items,'2026-04-10','year',26)).expenses);
   });
-  // Agrupar por mes natural pintaría este gasto en «dic», al otro extremo del eje.
+  it('un ciclo se filtra por su etiqueta, no por el día 1 de ese mes',()=>{
+    const enero=movement('expense',10,'2026-01-05');
+    expect(filterCycle([enero],'2026-01',26)).toHaveLength(0);
+    expect(filterCycle([enero],'2025-12',26)).toHaveLength(1);
+  });
+  // Agrupar por mes natural pintaría este gasto en «ene», al otro extremo del eje.
   it('la tendencia anual reparte por ciclo y no por mes natural',()=>{
-    const trend=trendData([movement('expense',50,'2025-12-28')],'2026-04-10','year',26);
-    expect(trend.find(p=>p.name==='ene')!.gastos).toBe(50);
-    expect(trend.find(p=>p.name==='dic')!.gastos).toBe(0);
+    const trend=trendData([movement('expense',50,'2027-01-20')],'2026-04-10','year',26);
+    expect(trend.find(p=>p.name==='dic')!.gastos).toBe(50);
+    expect(trend.find(p=>p.name==='ene')!.gastos).toBe(0);
   });
 
   // El ancla tiene que atravesar el patrimonio o el descuadre miente: el ahorro real sale de los cierres
   // y el contable de los movimientos, y compararlos en ventanas distintas inventa un descuadre.
   it('el descuadre usa la ventana del ciclo, no la del mes natural',()=>{
-    // El mismo ejemplo de la sección 6 con las fechas corridas al ciclo de marzo (26 feb – 25 mar).
-    const enCiclo=[movement('income',2000,'2026-02-26'),movement('expense',1100,'2026-03-12'),movement('expense',400,'2026-03-24')];
+    // El mismo ejemplo de la sección 6 con las fechas corridas al ciclo de marzo (26 mar – 25 abr).
+    const enCiclo=[movement('income',2000,'2026-03-26'),movement('expense',1100,'2026-04-12'),movement('expense',400,'2026-04-24')];
     expect(unclassified(ejemplo,[...febrero,...marzo],enCiclo,'2026-03',26)!.amount).toBe(300);
     // Con ancla 1 esos mismos movimientos caen a caballo de dos meses y el descuadre deja de cuadrar.
     expect(unclassified(ejemplo,[...febrero,...marzo],enCiclo,'2026-03',1)!.amount).not.toBe(300);
   });
 
   it('escribe el rango con el año solo cuando el ciclo lo cruza',()=>{
-    expect(rangeLabel(cycleBounds('2026-08',26))).toBe('26 jul – 25 ago');
-    expect(rangeLabel(cycleBounds('2026-01',26))).toBe('26 dic 2025 – 25 ene 2026');
+    expect(rangeLabel(cycleBounds('2026-07',26))).toBe('26 jul – 25 ago');
+    expect(rangeLabel(cycleBounds('2026-12',26))).toBe('26 dic 2026 – 25 ene 2027');
   });
 });
 

@@ -16,18 +16,20 @@ export const percent = new Intl.NumberFormat('es-ES', { style: 'percent', minimu
  *  con 29-31 el ciclo de febrero no tendría inicio y habría que inventarse una regla de recorte. */
 export const CYCLE_DAY_MAX = 28;
 export const clampCycleDay = (day: number) => Math.min(Math.max(Math.round(day) || 1, 1), CYCLE_DAY_MAX);
+/** Un ciclo desde su primer día: dura hasta la víspera del mismo día del mes siguiente. */
+const boundsFrom = (day: Date) => { const start = startOfDay(day); return { start, end: endOfDay(subDays(addMonths(start, 1), 1)) }; };
 /** El primer día del ciclo que contiene `parsed`: el último día-ancla que no es posterior a ella. */
 const cycleStartOf = (parsed: Date, anchor: number) => { const here = setDate(parsed, anchor); return parsed.getDate() >= anchor ? here : subMonths(here, 1); };
 /** Los límites del ciclo que contiene una fecha, con los dos extremos incluidos (como `filterPeriod`). */
-export function cycleAround(date: string, anchor: number) { const start = startOfDay(cycleStartOf(parseISO(date), anchor)); return { start, end: endOfDay(subDays(addMonths(start, 1), 1)) }; }
-/** El ciclo ('yyyy-MM') al que pertenece una fecha. **Se etiqueta por el mes en que termina**, que es
- *  donde se gasta ese dinero: con ancla 26, el 26 de julio ya cuenta como «agosto». Con ancla 1 el ciclo
- *  vuelve a ser el mes natural y la etiqueta, el mes de la fecha. */
-export const cycleOf = (date: string, anchor: number) => format(cycleAround(date, anchor).end, 'yyyy-MM');
-/** Los límites de un ciclo dado por su etiqueta. Se apoya en que **el día 1 del mes etiquetado cae
- *  siempre dentro de su ciclo** sea cual sea el ancla 1..28, así que no hace falta ningún caso especial
- *  —y es también lo que mantiene válido el puente de `unclassified()`—. */
-export const cycleBounds = (month: string, anchor: number) => cycleAround(`${month}-01`, anchor);
+export const cycleAround = (date: string, anchor: number) => boundsFrom(cycleStartOf(parseISO(date), anchor));
+/** El ciclo ('yyyy-MM') al que pertenece una fecha. **Se etiqueta por el mes en que EMPIEZA**, que es el
+ *  de la nómina que lo abre: con ancla 26, el ciclo que arranca el 26 de julio es «julio» y llega hasta
+ *  el 25 de agosto. Con ancla 1 el ciclo vuelve a ser el mes natural y la etiqueta, el mes de la fecha. */
+export const cycleOf = (date: string, anchor: number) => format(cycleAround(date, anchor).start, 'yyyy-MM');
+/** Los límites de un ciclo dado por su etiqueta: empieza el día-ancla de ese mes. Es el inverso exacto
+ *  de `cycleOf` porque los dos salen del mismo primer día, y de ahí que no haga falta ningún caso
+ *  especial ni una fecha representativa. */
+export const cycleBounds = (month: string, anchor: number) => boundsFrom(setDate(parseISO(`${month}-01`), anchor));
 export const currentCycle = (anchor: number) => cycleOf(format(new Date(), 'yyyy-MM-dd'), anchor);
 /** «26 jul – 25 ago», con año cuando el ciclo cruza diciembre. Es lo que hace legible el ancla: sin el
  *  rango a la vista, «agosto» pasa a significar algo que no está escrito en ninguna parte. */
@@ -36,7 +38,12 @@ export function rangeLabel({start, end}: {start: Date; end: Date}) { const day =
 /** El año es **los doce ciclos**, no el año natural: si no, la suma de los doce meses dejaría de cuadrar
  *  con el total del año. Con ancla 26, 2026 va del 26 de diciembre de 2025 al 25 de diciembre de 2026. */
 export function periodBounds(date: string, mode: 'month'|'year', anchor: number) { if (mode === 'month') return cycleAround(date, anchor); const year = cycleOf(date, anchor).slice(0, 4); return { start: cycleBounds(`${year}-01`, anchor).start, end: cycleBounds(`${year}-12`, anchor).end }; }
-export function filterPeriod(items: Movement[], date: string, mode: 'month'|'year', anchor: number) { const bounds = periodBounds(date, mode, anchor); return items.filter((item) => isWithinInterval(parseISO(item.date), bounds)); }
+const within = (items: Movement[], bounds: {start: Date; end: Date}) => items.filter((item) => isWithinInterval(parseISO(item.date), bounds));
+export const filterPeriod = (items: Movement[], date: string, mode: 'month'|'year', anchor: number) => within(items, periodBounds(date, mode, anchor));
+/** Los movimientos de un ciclo dado por su **etiqueta**, que es lo que maneja el patrimonio. Etiquetando
+ *  por el mes de inicio, el día 1 de ese mes ya NO cae dentro de su ciclo, así que hay que ir por
+ *  `cycleBounds` y no por una fecha representativa: `${month}-01` apuntaría al ciclo anterior. */
+export const filterCycle = (items: Movement[], month: string, anchor: number) => within(items, cycleBounds(month, anchor));
 export function summary(items: Movement[]) { const income = items.reduce((n,m) => n + (m.type === 'income' ? m.amount : 0), 0); const expenses = items.reduce((n,m) => n + (m.type === 'expense' ? m.amount : 0), 0); const savings = income - expenses; return { income, expenses, savings, rate: income ? (savings / income) * 100 : 0 }; }
 /** Semana 1..5 dentro del **ciclo**, por día transcurrido: los siete primeros días del ciclo son la S1.
  *  No son semanas de calendario. Con ancla 1 coincide con el día del mes (1-7 → 1, 8-14 → 2 … 29-31 → 5),
@@ -244,10 +251,10 @@ export function unclassified(accounts: Account[], closings: Closing[], movements
   const delta = monthDelta(accounts, closings, month);
   if (!delta) return null;
   // La única unión permitida entre el mundo mes ('YYYY-MM') y el mundo fecha: los movimientos viven en
-  // días y hay que llevarlos al ciclo del cierre. Es el único sitio del bloque que llama a `filterPeriod`.
+  // días y hay que llevarlos al ciclo del cierre. Es el único sitio del bloque que llama a `filterCycle`.
   // Tiene que ir con el MISMO ancla que el resto de la app: si los movimientos se agruparan por ciclo y
   // los cierres por mes natural, esto compararía dos ventanas distintas y el descuadre mentiría siempre.
-  const accountingSavings = summary(filterPeriod(movements, `${month}-01`, 'month', anchor)).savings;
+  const accountingSavings = summary(filterCycle(movements, month, anchor)).savings;
   const contributed = liabilityContributed(monthPairs(accounts, closings, month));
   return { amount: delta.realSavings - accountingSavings - contributed, realSavings: delta.realSavings, accountingSavings, liabilityContributed: contributed };
 }
@@ -265,7 +272,7 @@ export interface AccountUnclassified { accountId: string|null; name: string; rea
  *  en el total, que es lo que se publica. */
 export function unclassifiedByAccount(accounts: Account[], closings: Closing[], movements: Movement[], month: string, anchor: number): AccountUnclassified[]|null {
   if (!monthDelta(accounts, closings, month)) return null;
-  const items = filterPeriod(movements, `${month}-01`, 'month', anchor);
+  const items = filterCycle(movements, month, anchor);
   const known = new Set(accounts.map((account) => account.id));
   const byAccount = new Map(comparable(monthPairs(accounts, closings, month)).map((pair) => [pair.account.id, pair]));
   const rows: AccountUnclassified[] = [];

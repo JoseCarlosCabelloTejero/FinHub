@@ -150,13 +150,22 @@ dos se registran movimientos, y el modal aparecería sobre una pantalla que no t
 La barra compartida por `Summary` y `Weekly`. Con `modes={false}` (la vista Semanal) desaparece el
 selector Mes/Año y las flechas se mueven siempre de ciclo en ciclo, sin tocar el `periodMode` global.
 
+El título sale de **`cycleOf(selectedDate, anchor)`** y no del mes de `selectedDate`: el ciclo se etiqueta
+por el mes en que empieza, así que el 15 de agosto con ancla 26 pertenece al ciclo de *julio*. Misma regla
+en el `<caption>` de la tabla semanal y en la barra de `Patrimonio` → [[periodos]]
+
 Bajo el título va el **rango real del periodo** (`26 jul – 25 ago`), y ese rango **es** el control del
 ancla: un `<details>` que despliega un `<input type="number" min=1 max=28>` sobre `prefs.cycleStartDay`
-→ [[periodos]] · [[012-mes-financiero-anclado-al-cobro]]
+→ [[012-mes-financiero-anclado-al-cobro]]
 
 - **`<details>` y no un popover**: es el patrón que ya usan los bloques explicativos de `Patrimonio`, y
-  trae gratis el foco, el teclado y el cierre sin inventarse un clic-fuera. El `<summary>` ya es un botón
-  accesible de serie.
+  su `<summary>` ya es un botón accesible de serie, con foco y teclado.
+- ⚠️ **Lo que un `<details>` nativo NO trae es el cierre**: solo se cierra desde su propio `<summary>`, y
+  ni el clic fuera ni `Escape` lo tocan. Hay que ponerlo a mano, con un listener de `pointerdown` y otro
+  de `keydown` en `document`. Se cierra **por el DOM** (`el.open = false`) y no con estado de React,
+  porque el abierto/cerrado vive en el elemento; duplicarlo en un `useState` sería una segunda fuente de
+  verdad que se desincroniza en cuanto alguien pincha el `<summary>`. `Escape` además devuelve el foco
+  al `<summary>`, que si no se quedaría en un `<input>` ya oculto.
 - **El panel flota** (`position: absolute`): si empujara el contenido, abrir el ajuste movería la pantalla
   entera de sitio.
 - **El rango se enseña siempre, también con el ancla en 1** (`1 – 31 ago`). Es el único sitio donde se
@@ -234,7 +243,9 @@ El requisito duro son **dos minutos**, y de ahí sale casi todo:
 
 - **Selector de mes propio** (no `PeriodBar` ni `prefs`): un cierre es un ciclo `YYYY-MM`, no una fecha,
   así que navegar aquí no toca el periodo del Resumen. Lo que sí baja por props desde `App` es
-  `cycleStartDay`, porque el ciclo en curso y el puente del descuadre lo necesitan → [[periodos]] Hacia atrás sin límite —rellenar el histórico y
+  `cycleStartDay`, porque el ciclo en curso y el puente del descuadre lo necesitan → [[periodos]]
+- **Lleva el rango debajo del título**, igual que la `PeriodBar`: con el ancla puesta, «julio» es un ciclo
+  que *termina* en agosto, y sin el rango a la vista teclear el saldo correcto sería adivinar. Hacia atrás sin límite —rellenar el histórico y
   **corregir un cierre pasado** son requisitos del dominio—; hacia delante la flecha se desactiva en el mes
   en curso. El estado vive en `Patrimonio` y no en `Closings`, porque el aviso del Nivel tiene que poder
   abrir el cierre en un mes concreto.

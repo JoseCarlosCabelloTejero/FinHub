@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import { ArrowDownLeft, ArrowUpRight, BarChart3, CalendarRange, ChevronDown, ChevronUp, CirclePlus, Landmark, LayoutDashboard, List, Pencil, Plus, Search, Settings2, Table2, Trash2, WalletCards, X } from 'lucide-react';
 import { addMonths, addYears, format, parseISO, subMonths, subYears } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { categoryData, clampCycleDay, CYCLE_DAY_MAX, cycleAround, filterPeriod, money, percent, periodBounds, rangeLabel, summary, topCategories, trendData, weeklyBreakdown } from './calculations';
+import { categoryData, clampCycleDay, CYCLE_DAY_MAX, cycleBounds, cycleOf, filterPeriod, money, monthLabel, percent, periodBounds, rangeLabel, summary, topCategories, trendData, weeklyBreakdown } from './calculations';
 import type { WeeklyRow } from './calculations';
 import { bootstrapData, getAllData, loadPreferences, savePreferences } from './db';
 // Las escrituras pasan por sync.ts y no por db.ts: además de guardar en IndexedDB encolan la
@@ -116,15 +116,17 @@ function Finances() {
   </div>;
 }
 
-const monthTitle=(date:string)=>format(parseISO(date),'MMMM yyyy',{locale:es});
 /** Barra de periodo compartida. Con `modes={false}` (vista semanal) desaparece el selector Mes/Año y
  *  las flechas se mueven siempre de mes en mes, sin tocar el `periodMode` global que usa el Resumen. */
 function PeriodBar({prefs,setPrefs,modes=true}:{prefs:Preferences;setPrefs:(p:Preferences)=>void;modes?:boolean}){
   const byYear=modes&&prefs.periodMode==='year';
   const shift=(d:number)=>{const date=parseISO(prefs.selectedDate);setPrefs({...prefs,selectedDate:format(byYear?(d>0?addYears(date,1):subYears(date,1)):(d>0?addMonths(date,1):subMonths(date,1)),'yyyy-MM-dd')})};
-  // El rango se muestra SIEMPRE, también con ancla 1 («1 – 31 ago»): es el único sitio donde se descubre
-  // el ajuste, y sin él «agosto» pasaría a significar algo que no está escrito en ninguna parte.
-  const range=rangeLabel(byYear?periodBounds(prefs.selectedDate,'year',prefs.cycleStartDay):cycleAround(prefs.selectedDate,prefs.cycleStartDay));
+  // El título sale del CICLO y no del mes de `selectedDate`: etiquetando por el mes de inicio, el 15 de
+  // agosto con ancla 26 pertenece al ciclo de julio, y leer el mes de la fecha diría «agosto».
+  const cycle=cycleOf(prefs.selectedDate,prefs.cycleStartDay);
+  // El rango se muestra SIEMPRE, también con ancla 1 («1 – 31 jul»): es el único sitio donde se descubre
+  // el ajuste, y sin él «julio» pasaría a significar algo que no está escrito en ninguna parte.
+  const range=rangeLabel(byYear?periodBounds(prefs.selectedDate,'year',prefs.cycleStartDay):cycleBounds(cycle,prefs.cycleStartDay));
   // Un <details> nativo solo se cierra desde su propio <summary>: ni el clic fuera ni Escape lo tocan.
   // Se cierra por el DOM y no con estado de React porque el estado abierto/cerrado vive en el elemento.
   const box=useRef<HTMLDetailsElement>(null);
@@ -134,7 +136,7 @@ function PeriodBar({prefs,setPrefs,modes=true}:{prefs:Preferences;setPrefs:(p:Pr
     document.addEventListener('pointerdown',away);document.addEventListener('keydown',esc);
     return()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',esc)};
   },[]);
-  return <section className="period-bar">{modes?<div className="segmented"><button className={prefs.periodMode==='month'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'month'})}>Mes</button><button className={prefs.periodMode==='year'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'year'})}>Año</button></div>:<span/>}<div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>shift(-1)}>‹</button><div className="period-title"><strong>{byYear?format(parseISO(prefs.selectedDate),'yyyy'):monthTitle(prefs.selectedDate)}</strong>
+  return <section className="period-bar">{modes?<div className="segmented"><button className={prefs.periodMode==='month'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'month'})}>Mes</button><button className={prefs.periodMode==='year'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'year'})}>Año</button></div>:<span/>}<div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>shift(-1)}>‹</button><div className="period-title"><strong>{byYear?cycle.slice(0,4):monthLabel(cycle)}</strong>
     {/* <details> y no un popover: es el patrón que ya usa Patrimonio para los bloques explicativos, y
         trae gratis el foco, el teclado y el cierre sin inventarse un clic-fuera. */}
     <details className="cycle-setting" ref={box}><summary>{range}</summary><div><label>Mi mes empieza el día <input type="number" min={1} max={CYCLE_DAY_MAX} value={prefs.cycleStartDay} onChange={e=>setPrefs({...prefs,cycleStartDay:clampCycleDay(Number(e.target.value))})}/></label><p>Ponlo el día que cobras, o un par de días antes si a veces te la adelantan por caer en fin de semana. Con <b>1</b> los periodos son meses naturales.</p></div></details>
@@ -161,7 +163,7 @@ function Weekly({prefs,setPrefs,movements,categories}:{prefs:Preferences;setPref
   return <><PeriodBar prefs={prefs} setPrefs={setPrefs} modes={false}/>
   <div className="weekly-toolbar"><p>{grid.income?<>Gasto por categoría y semana. Los porcentajes son sobre los ingresos del periodo: <b className="income">{money.format(grid.income)}</b>.</>:'Gasto por categoría y semana. Sin ingresos registrados en este periodo, la columna % queda vacía.'}</p><label className="switch"><input type="checkbox" checked={showEmpty} onChange={e=>setShowEmpty(e.target.checked)}/>Mostrar categorías sin gasto</label></div>
   {grid.total===0?<Empty icon={<CalendarRange/>} title="Sin gastos en este periodo" text="Cuando registres gastos verás aquí en qué semana se fue cada euro, categoría por categoría."/>:<div className="table-wrap weekly-table"><table>
-    <caption className="sr-only">Gasto por categoría y semana de {monthTitle(prefs.selectedDate)}</caption>
+    <caption className="sr-only">Gasto por categoría y semana de {monthLabel(cycleOf(prefs.selectedDate,prefs.cycleStartDay))}</caption>
     <thead><tr><th scope="col">Categoría</th>{grid.weeks.map(w=><th key={w} scope="col" className="amount">Semana {w}</th>)}<th scope="col" className="amount">Total</th><th scope="col" className="amount">%</th></tr></thead>
     <tbody>{groups.map(g=><Fragment key={g.id}><tr className={`group-row ${g.archived?'archived':''}`}><th scope="row">{g.name}</th>{cells(g)}</tr>{g.rows.map(r=><tr key={r.id} className={r.archived?'archived':''}><th scope="row">{r.name}</th>{cells(r)}</tr>)}</Fragment>)}</tbody>
     <tfoot><tr><th scope="row">Total semana</th>{grid.weekTotals.map((v,i)=><td key={i} className="amount">{cash(v)}</td>)}<td className="amount total">{cash(grid.total)}</td><td className="amount">{grid.percent===null?<span className="zero">—</span>:percent.format(grid.percent/100)}</td></tr></tfoot>
