@@ -301,6 +301,63 @@ button.sync-chip:hover {
   gap: 14px;
   text-transform: capitalize;
 }
+/* El título y, debajo, el rango real del periodo. El rango se enseña siempre —también con el ancla en
+   1— porque es el único sitio donde se descubre el ajuste, y sin él "agosto" sería ambiguo. */
+.period-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+}
+/* Nivel, no flujo: escala de grises. El verde y el rojo siguen reservados a ingreso y gasto. */
+.cycle-setting > summary {
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-transform: none;
+  list-style: none;
+  white-space: nowrap;
+}
+.cycle-setting > summary::-webkit-details-marker { display: none }
+.cycle-setting > summary:hover { color: var(--text-2) }
+/* Flotante y centrado: si empujara el contenido, abrir el ajuste movería toda la pantalla de sitio. */
+.cycle-setting > div {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 264px;
+  padding: 13px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: var(--shadow-pill);
+  text-transform: none;
+}
+.cycle-setting label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+.cycle-setting input {
+  width: 62px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-control);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+}
+.cycle-setting p {
+  margin-top: 9px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
 .period-nav button {
   width: 34px;
   height: 34px;

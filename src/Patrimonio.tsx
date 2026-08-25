@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, ChevronDown, ChevronUp, Landmark, Pencil, Scale, TrendingDown, TrendingUp, Wallet, X } from 'lucide-react';
-import { available, closingId, currentMonth, latestClosings, money, monthCompleteness, monthDelta, monthLabel, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, shiftMonth, unclassified, unclassifiedByAccount } from './calculations';
+import { available, closingId, currentCycle, cycleBounds, latestClosings, money, monthCompleteness, monthDelta, monthLabel, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, rangeLabel, shiftMonth, unclassified, unclassifiedByAccount } from './calculations';
 import { saveAccountSynced, saveClosingSynced } from './sync';
 import { Empty, Stat } from './Ui';
 import type { Account, AccountNature, Closing, Movement } from './types';
@@ -15,11 +15,11 @@ const views = [['level','Nivel'],['closing','Cierre mensual'],['accounts','Cuent
 const asksContributed = (account: Account) => account.isInvestment || account.nature === 'liability';
 const byOrder = (a: Account, b: Account) => a.order - b.order;
 
-export default function Patrimonio({accounts,closings,movements,reload,onNotice}:{accounts:Account[];closings:Closing[];movements:Movement[];reload:()=>Promise<void>;onNotice:(s:string)=>void}){
+export default function Patrimonio({accounts,closings,movements,cycleStartDay,reload,onNotice}:{accounts:Account[];closings:Closing[];movements:Movement[];cycleStartDay:number;reload:()=>Promise<void>;onNotice:(s:string)=>void}){
   const [view,setView]=useState<View>('level');
   // El mes del ritual vive aquí y no dentro de `Closings` porque el aviso del Nivel tiene que poder
   // abrir el cierre en un mes concreto. De paso, ir y volver de subvista ya no lo reinicia.
-  const [month,setMonth]=useState(currentMonth());
+  const [month,setMonth]=useState(currentCycle(cycleStartDay));
   const goToClosing=(target:string)=>{setMonth(target);setView('closing')};
   // Mismo motivo que el cambio de página en App: las tres subvistas son un segundo nivel de
   // navegación y heredaban el scroll. Importa sobre todo aquí, porque el aviso de meses sin cerrar
@@ -30,18 +30,18 @@ export default function Patrimonio({accounts,closings,movements,reload,onNotice}
   // categorías): la primera vez la pantalla está vacía de verdad, así que se manda a crear una cuenta.
   const blank=<Empty icon={<Landmark/>} title="Todavía no tienes cuentas" text="Crea tu primera cuenta en la pestaña Cuentas —la corriente, el broker, la hipoteca— y podrás cerrar el mes."/>;
   return <><section className="period-bar"><div className="segmented">{views.map(([id,label])=><button key={id} className={view===id?'active':''} onClick={()=>setView(id)}>{label}</button>)}</div></section>
-  {view==='level'&&(active.length?<Level accounts={accounts} closings={closings} movements={movements} onGoToClosing={goToClosing}/>:blank)}
+  {view==='level'&&(active.length?<Level accounts={accounts} closings={closings} movements={movements} cycleStartDay={cycleStartDay} onGoToClosing={goToClosing}/>:blank)}
   {/* `key={month}`: cambiar de mes tira el borrador remontando, y no con un efecto que lo limpie. Da
       igual que el cambio venga de las flechas o del aviso del Nivel, y sin él lo tecleado para marzo
       acabaría guardándose en el cierre de abril. */}
-  {view==='closing'&&(active.length?<Closings key={month} accounts={active} closings={closings} month={month} setMonth={setMonth} reload={reload} onNotice={onNotice}/>:blank)}
+  {view==='closing'&&(active.length?<Closings key={month} accounts={active} closings={closings} month={month} setMonth={setMonth} cycleStartDay={cycleStartDay} reload={reload} onNotice={onNotice}/>:blank)}
   {view==='accounts'&&<Accounts accounts={accounts} reload={reload} onNotice={onNotice}/>}</>;
 }
 
 /** El nivel: lo que hay ahora mismo, que es el último cierre de cada cuenta, y cómo ha cambiado. El
  *  saldo va en gris —verde y rojo siguen reservados al flujo—; el Δ **sí** es flujo, así que se pinta
  *  verde/rojo. Es extender la regla de color a una superficie nueva, no una excepción. */
-function Level({accounts,closings,movements,onGoToClosing}:{accounts:Account[];closings:Closing[];movements:Movement[];onGoToClosing:(month:string)=>void}){
+function Level({accounts,closings,movements,cycleStartDay,onGoToClosing}:{accounts:Account[];closings:Closing[];movements:Movement[];cycleStartDay:number;onGoToClosing:(month:string)=>void}){
   const latest=useMemo(()=>latestClosings(closings),[closings]);
   // El nivel y las columnas solo miran las cuentas vivas; la serie histórica recibe **todas**, con las
   // archivadas, o los meses viejos perderían las cuentas que entonces existían y la línea daría un
@@ -51,11 +51,11 @@ function Level({accounts,closings,movements,onGoToClosing}:{accounts:Account[];c
   // El Δ es el del último mes cerrado, que es el mismo que manda en el nivel.
   const month=series.at(-1)?.month;
   const delta=useMemo(()=>month?monthDelta(accounts,closings,month):null,[accounts,closings,month]);
-  const gap=useMemo(()=>month?unclassified(accounts,closings,movements,month):null,[accounts,closings,movements,month]);
-  const split=useMemo(()=>month?unclassifiedByAccount(accounts,closings,movements,month):null,[accounts,closings,movements,month]);
+  const gap=useMemo(()=>month?unclassified(accounts,closings,movements,month,cycleStartDay):null,[accounts,closings,movements,month,cycleStartDay]);
+  const split=useMemo(()=>month?unclassifiedByAccount(accounts,closings,movements,month,cycleStartDay):null,[accounts,closings,movements,month,cycleStartDay]);
   // Desde el mes ANTERIOR al actual: el mes en curso todavía no toca cerrarlo, y avisar de él daría
   // la lata desde el día 1.
-  const pending=useMemo(()=>monthsWithoutClosing(closings,previousMonth(currentMonth())),[closings]);
+  const pending=useMemo(()=>monthsWithoutClosing(closings,previousMonth(currentCycle(cycleStartDay))),[closings,cycleStartDay]);
   const assets=active.filter(a=>a.nature==='asset'); const liabilities=active.filter(a=>a.nature==='liability');
   const balance=(account:Account)=>latest.find(c=>c.accountId===account.id);
   // El '+' hay que ponerlo a mano: `money.format` solo escribe el signo cuando es negativo.
@@ -106,7 +106,7 @@ const EMPTY_DRAFT: Draft = { balance: '', contributed: '', note: '' };
 
 /** El ritual mensual. Aquí se gana o se pierde el módulo: el requisito son dos minutos, así que es una
  *  sola pantalla con un campo por cuenta y el total recalculándose en vivo. */
-function Closings({accounts,closings,month,setMonth,reload,onNotice}:{accounts:Account[];closings:Closing[];month:string;setMonth:(m:string)=>void;reload:()=>Promise<void>;onNotice:(s:string)=>void}){
+function Closings({accounts,closings,month,setMonth,cycleStartDay,reload,onNotice}:{accounts:Account[];closings:Closing[];month:string;setMonth:(m:string)=>void;cycleStartDay:number;reload:()=>Promise<void>;onNotice:(s:string)=>void}){
   // El mes vive en `Patrimonio` (el aviso del Nivel abre el cierre en un mes concreto), pero el
   // selector sigue siendo propio: no toca `prefs`, así navegar aquí no cambia el periodo del Resumen
   // ni de la vista Semanal. Y un cierre es un mes, no una fecha.
@@ -123,7 +123,7 @@ function Closings({accounts,closings,month,setMonth,reload,onNotice}:{accounts:A
   const field=(account:Account):Draft=>{const current=draft[account.id];if(current)return current;const closing=savedFor(account);return closing?{balance:closing.balance===null?'':String(closing.balance),contributed:closing.contributed===undefined?'':String(closing.contributed),note:closing.note??''}:EMPTY_DRAFT};
   const update=(account:Account,patch:Partial<Draft>)=>{setError('');setDraft(d=>({...d,[account.id]:{...field(account),...patch}}))};
   const go=(delta:number)=>setMonth(shiftMonth(month,delta));
-  const isCurrent=month===currentMonth();
+  const isCurrent=month===currentCycle(cycleStartDay);
   // El total y el contador se calculan con lo que hay EN PANTALLA, no con lo guardado: el objetivo es
   // cazar un dedazo antes de guardar. Sin useMemo a propósito: son 3-8 cuentas y `field` lee el
   // borrador, así que memorizarlo solo abriría la puerta a un total desfasado.
@@ -151,7 +151,10 @@ function Closings({accounts,closings,month,setMonth,reload,onNotice}:{accounts:A
     setDraft({}); await reload(); setSaving(false); onNotice(`Cierre de ${monthLabel(month)} guardado`);
   };
   return <><section className="period-bar"><span/><div className="period-nav"><button aria-label="Mes anterior" onClick={()=>go(-1)}>‹</button><strong>{monthLabel(month)}</strong><button aria-label="Mes siguiente" onClick={()=>go(1)} disabled={isCurrent}>›</button></div></section>
-  <p className="hint">Escribe el saldo real de cada cuenta, siempre en positivo. Un campo vacío significa <b>no revisado</b> y no se guarda{isCurrent?'':', y rellenar un mes pasado es igual de válido'}.</p>
+  {/* El "antes de que entre la nómina" no es un detalle de copy: si la foto se toma DESPUÉS de cobrar,
+      el ingreso está en el saldo pero su movimiento pertenece ya al ciclo siguiente, y el descuadre
+      saldría del tamaño de una nómina todos los meses. Con ancla 1 la frase sobra y no se pinta. */}
+  <p className="hint">Escribe el saldo real de cada cuenta, siempre en positivo, <b>a {rangeLabel(cycleBounds(month,cycleStartDay)).split(' – ')[1]}</b>{cycleStartDay===1?'':', antes de que entre la nómina del periodo siguiente'}. Un campo vacío significa <b>no revisado</b> y no se guarda{isCurrent?'':', y rellenar un periodo pasado es igual de válido'}.</p>
   <section className="closing-list">{accounts.map(account=>{const value=field(account);const hint=hints.find(c=>c.accountId===account.id);const reviewed=parseAmount(value.balance)!==null;
     return <div className="closing-row" key={account.id} role="group" aria-label={account.name}>
       <div className="closing-name"><strong>{account.name}</strong>{reviewed?null:<span className="tag">Sin revisar</span>}</div>
