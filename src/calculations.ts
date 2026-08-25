@@ -22,14 +22,19 @@ const boundsFrom = (day: Date) => { const start = startOfDay(day); return { star
 const cycleStartOf = (parsed: Date, anchor: number) => { const here = setDate(parsed, anchor); return parsed.getDate() >= anchor ? here : subMonths(here, 1); };
 /** Los límites del ciclo que contiene una fecha, con los dos extremos incluidos (como `filterPeriod`). */
 export const cycleAround = (date: string, anchor: number) => boundsFrom(cycleStartOf(parseISO(date), anchor));
-/** El ciclo ('yyyy-MM') al que pertenece una fecha. **Se etiqueta por el mes en que EMPIEZA**, que es el
- *  de la nómina que lo abre: con ancla 26, el ciclo que arranca el 26 de julio es «julio» y llega hasta
- *  el 25 de agosto. Con ancla 1 el ciclo vuelve a ser el mes natural y la etiqueta, el mes de la fecha. */
-export const cycleOf = (date: string, anchor: number) => format(cycleAround(date, anchor).start, 'yyyy-MM');
-/** Los límites de un ciclo dado por su etiqueta: empieza el día-ancla de ese mes. Es el inverso exacto
- *  de `cycleOf` porque los dos salen del mismo primer día, y de ahí que no haga falta ningún caso
- *  especial ni una fecha representativa. */
-export const cycleBounds = (month: string, anchor: number) => boundsFrom(setDate(parseISO(`${month}-01`), anchor));
+/** El ciclo ('yyyy-MM') al que pertenece una fecha. **Se etiqueta por el mes en que TERMINA**, que es
+ *  donde se gasta ese dinero: con ancla 25, el ciclo que arranca el 25 de agosto es «septiembre» y llega
+ *  hasta el 24 de septiembre. Con ancla 1 el ciclo vuelve a ser el mes natural y la etiqueta, el mes de
+ *  la fecha, que es el comportamiento con el que nació la app.
+ *  ⚠️ El título de una pantalla sale SIEMPRE de aquí, nunca del mes de `selectedDate`: el 25 de agosto
+ *  pertenece al ciclo de septiembre, y leer el mes de la fecha rotularía «agosto» sobre un rango que
+ *  empieza en agosto, que es justo la incoherencia que el ciclo tiene que quitar. */
+export const cycleOf = (date: string, anchor: number) => format(cycleAround(date, anchor).end, 'yyyy-MM');
+/** Los límites de un ciclo dado por su etiqueta. Se apoya en que **el día 1 del mes etiquetado cae
+ *  siempre dentro de su ciclo** sea cual sea el ancla 1..28: con ancla 25, el 1 de septiembre está en
+ *  [25 ago, 24 sep]. Por eso no hace falta ningún caso especial para el ancla 1, donde el ciclo empieza
+ *  y termina en el mismo mes. */
+export const cycleBounds = (month: string, anchor: number) => cycleAround(`${month}-01`, anchor);
 export const currentCycle = (anchor: number) => cycleOf(format(new Date(), 'yyyy-MM-dd'), anchor);
 /** «26 jul – 25 ago», con año cuando el ciclo cruza diciembre. Es lo que hace legible el ancla: sin el
  *  rango a la vista, «agosto» pasa a significar algo que no está escrito en ninguna parte. */
@@ -40,9 +45,9 @@ export function rangeLabel({start, end}: {start: Date; end: Date}) { const day =
 export function periodBounds(date: string, mode: 'month'|'year', anchor: number) { if (mode === 'month') return cycleAround(date, anchor); const year = cycleOf(date, anchor).slice(0, 4); return { start: cycleBounds(`${year}-01`, anchor).start, end: cycleBounds(`${year}-12`, anchor).end }; }
 const within = (items: Movement[], bounds: {start: Date; end: Date}) => items.filter((item) => isWithinInterval(parseISO(item.date), bounds));
 export const filterPeriod = (items: Movement[], date: string, mode: 'month'|'year', anchor: number) => within(items, periodBounds(date, mode, anchor));
-/** Los movimientos de un ciclo dado por su **etiqueta**, que es lo que maneja el patrimonio. Etiquetando
- *  por el mes de inicio, el día 1 de ese mes ya NO cae dentro de su ciclo, así que hay que ir por
- *  `cycleBounds` y no por una fecha representativa: `${month}-01` apuntaría al ciclo anterior. */
+/** Los movimientos de un ciclo dado por su **etiqueta**, que es lo que maneja el patrimonio. Va por
+ *  `cycleBounds` y no por una fecha representativa: aunque `${month}-01` funcione, hacerlo explícito
+ *  evita que el puente dependa de una propiedad sutil del etiquetado. */
 export const filterCycle = (items: Movement[], month: string, anchor: number) => within(items, cycleBounds(month, anchor));
 export function summary(items: Movement[]) { const income = items.reduce((n,m) => n + (m.type === 'income' ? m.amount : 0), 0); const expenses = items.reduce((n,m) => n + (m.type === 'expense' ? m.amount : 0), 0); const savings = income - expenses; return { income, expenses, savings, rate: income ? (savings / income) * 100 : 0 }; }
 /** Semana 1..5 dentro del **ciclo**, por día transcurrido: los siete primeros días del ciclo son la S1.

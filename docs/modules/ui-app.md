@@ -151,8 +151,10 @@ La barra compartida por `Summary` y `Weekly`. Con `modes={false}` (la vista Sema
 selector Mes/Año y las flechas se mueven siempre de ciclo en ciclo, sin tocar el `periodMode` global.
 
 El título sale de **`cycleOf(selectedDate, anchor)`** y no del mes de `selectedDate`: el ciclo se etiqueta
-por el mes en que empieza, así que el 15 de agosto con ancla 26 pertenece al ciclo de *julio*. Misma regla
-en el `<caption>` de la tabla semanal y en la barra de `Patrimonio` → [[periodos]]
+por el mes en que **termina**, así que con ancla 25 el 25 de agosto pertenece al ciclo de *septiembre*.
+Leerlo de la fecha rotulaba «agosto» sobre el rango `25 ago – 24 sep`, dejando el título y el inicio del
+rango en el mismo mes — la confusión que el ciclo viene a quitar. Misma regla en el `<caption>` de la
+tabla semanal y en la barra de `Patrimonio` → [[periodos]]
 
 Bajo el título va el **rango real del periodo** (`26 jul – 25 ago`), y ese rango **es** el control del
 ancla: un `<details>` que despliega un `<input type="number" min=1 max=28>` sobre `prefs.cycleStartDay`
@@ -244,8 +246,8 @@ El requisito duro son **dos minutos**, y de ahí sale casi todo:
 - **Selector de mes propio** (no `PeriodBar` ni `prefs`): un cierre es un ciclo `YYYY-MM`, no una fecha,
   así que navegar aquí no toca el periodo del Resumen. Lo que sí baja por props desde `App` es
   `cycleStartDay`, porque el ciclo en curso y el puente del descuadre lo necesitan → [[periodos]]
-- **Lleva el rango debajo del título**, igual que la `PeriodBar`: con el ancla puesta, «julio» es un ciclo
-  que *termina* en agosto, y sin el rango a la vista teclear el saldo correcto sería adivinar. Hacia atrás sin límite —rellenar el histórico y
+- **Lleva el rango debajo del título**, igual que la `PeriodBar`: con el ancla puesta, «septiembre» es un
+  ciclo que *empieza* en agosto, y sin el rango a la vista teclear el saldo correcto sería adivinar. Hacia atrás sin límite —rellenar el histórico y
   **corregir un cierre pasado** son requisitos del dominio—; hacia delante la flecha se desactiva en el mes
   en curso. El estado vive en `Patrimonio` y no en `Closings`, porque el aviso del Nivel tiene que poder
   abrir el cierre en un mes concreto.

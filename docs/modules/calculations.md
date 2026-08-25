@@ -27,17 +27,18 @@ lo pone `prefs.cycleStartDay` (**1..28**; 1 = mes natural) y baja como parámetr
 |---|---|
 | `CYCLE_DAY_MAX` / `clampCycleDay(day)` | El tope 28 y el recorte a `1..28` (los días que **todos** los meses tienen) |
 | `cycleAround(date, anchor)` | `{ start, end }` del ciclo que contiene una fecha, extremos incluidos |
-| `cycleOf(date, anchor)` | La etiqueta `'yyyy-MM'` de su ciclo, **por el mes en que empieza** |
+| `cycleOf(date, anchor)` | La etiqueta `'yyyy-MM'` de su ciclo, **por el mes en que termina** |
 | `cycleBounds(month, anchor)` | El camino inverso: los límites del ciclo con esa etiqueta |
 | `currentCycle(anchor)` | El ciclo en curso |
 | `rangeLabel({start, end})` | `'26 jul – 25 ago'`, con año si el ciclo cruza diciembre |
 
-`cycleBounds` y `cycleOf` son inversas exactas porque las dos salen del mismo primer día. Tiene test de
-propiedad: `cycleBounds(cycleOf(d, a), a)` contiene `d` para cualquier fecha y cualquier ancla.
+`cycleBounds` se apoya en que **el día 1 del mes etiquetado cae siempre dentro de su ciclo** para
+cualquier ancla de 1 a 28: es lo que evita un caso especial para el ancla 1. Tiene test de propiedad:
+`cycleBounds(cycleOf(d, a), a)` contiene `d` para cualquier fecha y cualquier ancla.
 
-> ⚠️ **El día 1 del mes etiquetado NO pertenece a su ciclo**: con ancla 26, el 1 de enero está en el de
-> diciembre. Para los movimientos de un ciclo dado por su etiqueta hay que usar `filterCycle` (abajo), y
-> **nunca** `filterPeriod(items, \`${month}-01\`, …)`, que se dejaría un ciclo entero fuera sin avisar.
+> ⚠️ **El título de una pantalla sale de `cycleOf()`, nunca del mes de `selectedDate`.** Con ancla 25 el
+> 25 de agosto pertenece al ciclo de *septiembre*, y leer el mes de la fecha rotularía «agosto» sobre un
+> rango que empieza en agosto → [[ui-app]]. Tiene test con ese caso exacto.
 
 ## Periodo
 
@@ -58,7 +59,7 @@ quedara en silencio en el mes natural, y así el compilador señala todas.
 divergieran, el gráfico y la tabla contarían el mismo gasto en semanas distintas. → [[periodos]]
 
 En modo año `trendData` agrupa por `cycleOf()` y no por el mes natural de la fecha: con ancla 26 un gasto
-del 20 de enero pertenece al ciclo de diciembre, y `getMonth()` lo pintaría en «ene».
+del 28 de diciembre pertenece al ciclo de enero, y `getMonth()` lo pintaría en «dic».
 
 ## `weeklyBreakdown(items, categories, date, anchor)`
 

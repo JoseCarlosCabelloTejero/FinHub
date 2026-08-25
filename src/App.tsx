@@ -121,11 +121,13 @@ function Finances() {
 function PeriodBar({prefs,setPrefs,modes=true}:{prefs:Preferences;setPrefs:(p:Preferences)=>void;modes?:boolean}){
   const byYear=modes&&prefs.periodMode==='year';
   const shift=(d:number)=>{const date=parseISO(prefs.selectedDate);setPrefs({...prefs,selectedDate:format(byYear?(d>0?addYears(date,1):subYears(date,1)):(d>0?addMonths(date,1):subMonths(date,1)),'yyyy-MM-dd')})};
-  // El título sale del CICLO y no del mes de `selectedDate`: etiquetando por el mes de inicio, el 15 de
-  // agosto con ancla 26 pertenece al ciclo de julio, y leer el mes de la fecha diría «agosto».
+  // El título sale del CICLO y no del mes de `selectedDate`: el ciclo se etiqueta por el mes en que
+  // termina, así que con ancla 25 el 25 de agosto pertenece al de septiembre. Leer el mes de la fecha
+  // rotulaba «agosto» sobre el rango «25 ago – 24 sep», dejando título e inicio del rango en el mismo
+  // mes — justo la confusión que el ciclo viene a quitar.
   const cycle=cycleOf(prefs.selectedDate,prefs.cycleStartDay);
-  // El rango se muestra SIEMPRE, también con ancla 1 («1 – 31 jul»): es el único sitio donde se descubre
-  // el ajuste, y sin él «julio» pasaría a significar algo que no está escrito en ninguna parte.
+  // El rango se muestra SIEMPRE, también con ancla 1 («1 – 30 sep»): es el único sitio donde se descubre
+  // el ajuste, y sin él «septiembre» pasaría a significar algo que no está escrito en ninguna parte.
   const range=rangeLabel(byYear?periodBounds(prefs.selectedDate,'year',prefs.cycleStartDay):cycleBounds(cycle,prefs.cycleStartDay));
   // Un <details> nativo solo se cierra desde su propio <summary>: ni el clic fuera ni Escape lo tocan.
   // Se cierra por el DOM y no con estado de React porque el estado abierto/cerrado vive en el elemento.
