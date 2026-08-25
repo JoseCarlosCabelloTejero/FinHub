@@ -125,10 +125,19 @@ function PeriodBar({prefs,setPrefs,modes=true}:{prefs:Preferences;setPrefs:(p:Pr
   // El rango se muestra SIEMPRE, también con ancla 1 («1 – 31 ago»): es el único sitio donde se descubre
   // el ajuste, y sin él «agosto» pasaría a significar algo que no está escrito en ninguna parte.
   const range=rangeLabel(byYear?periodBounds(prefs.selectedDate,'year',prefs.cycleStartDay):cycleAround(prefs.selectedDate,prefs.cycleStartDay));
+  // Un <details> nativo solo se cierra desde su propio <summary>: ni el clic fuera ni Escape lo tocan.
+  // Se cierra por el DOM y no con estado de React porque el estado abierto/cerrado vive en el elemento.
+  const box=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const away=(e:Event)=>{const el=box.current;if(el?.open&&!el.contains(e.target as Node))el.open=false};
+    const esc=(e:KeyboardEvent)=>{const el=box.current;if(e.key==='Escape'&&el?.open){el.open=false;el.querySelector('summary')?.focus()}};
+    document.addEventListener('pointerdown',away);document.addEventListener('keydown',esc);
+    return()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',esc)};
+  },[]);
   return <section className="period-bar">{modes?<div className="segmented"><button className={prefs.periodMode==='month'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'month'})}>Mes</button><button className={prefs.periodMode==='year'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'year'})}>Año</button></div>:<span/>}<div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>shift(-1)}>‹</button><div className="period-title"><strong>{byYear?format(parseISO(prefs.selectedDate),'yyyy'):monthTitle(prefs.selectedDate)}</strong>
     {/* <details> y no un popover: es el patrón que ya usa Patrimonio para los bloques explicativos, y
         trae gratis el foco, el teclado y el cierre sin inventarse un clic-fuera. */}
-    <details className="cycle-setting"><summary>{range}</summary><div><label>Mi mes empieza el día <input type="number" min={1} max={CYCLE_DAY_MAX} value={prefs.cycleStartDay} onChange={e=>setPrefs({...prefs,cycleStartDay:clampCycleDay(Number(e.target.value))})}/></label><p>Ponlo el día que cobras, o un par de días antes si a veces te la adelantan por caer en fin de semana. Con <b>1</b> los periodos son meses naturales.</p></div></details>
+    <details className="cycle-setting" ref={box}><summary>{range}</summary><div><label>Mi mes empieza el día <input type="number" min={1} max={CYCLE_DAY_MAX} value={prefs.cycleStartDay} onChange={e=>setPrefs({...prefs,cycleStartDay:clampCycleDay(Number(e.target.value))})}/></label><p>Ponlo el día que cobras, o un par de días antes si a veces te la adelantan por caer en fin de semana. Con <b>1</b> los periodos son meses naturales.</p></div></details>
   </div><button aria-label="Periodo siguiente" onClick={()=>shift(1)}>›</button></div></section>;
 }
 
