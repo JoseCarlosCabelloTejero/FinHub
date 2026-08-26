@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { available, closingId, closingsByMonth, filterPeriod, investmentReturns, latestClosings, monthCompleteness, monthDelta, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, shiftMonth, summary, topCategories, unclassified, unclassifiedByAccount, weeklyBreakdown, weekOfMonth, weeksInMonth } from './calculations';
+import { available, closingId, closingsByMonth, filterPeriod, investmentReturns, latestClosings, monthCompleteness, monthDelta, monthsWithoutClosing, netWorth, netWorthSeries, parseAmount, previousMonth, shiftMonth, summary, topCategories, unclassified, unclassifiedByAccount, weeklyBreakdown, weekOfCycle, weeksInCycle, cycleAround, cycleBounds, cycleOf, clampCycleDay, filterCycle, periodBounds, rangeLabel, trendData } from './calculations';
 import { EPOCH_UPDATED_AT } from './data';
 import { CATEGORY_LIMIT } from './theme';
 import type { Account, Category, Closing, Movement } from './types';
 const movement=(type:'income'|'expense',amount:number,date='2026-04-10',categoryId='x',subcategoryId?:string):Movement=>({id:crypto.randomUUID(),type,amount,date,categoryId,subcategoryId,concept:'Test',createdAt:'',updatedAt:''});
 const inAccount=(accountId:string,m:Movement):Movement=>({...m,accountId});
-describe('cálculos financieros',()=>{it('calcula ingresos, gastos, ahorro y tasa',()=>{expect(summary([movement('income',2000),movement('expense',500)])).toEqual({income:2000,expenses:500,savings:1500,rate:75})});it('evita dividir entre cero',()=>expect(summary([movement('expense',20)]).rate).toBe(0));it('filtra por mes',()=>expect(filterPeriod([movement('income',1),movement('income',1,'2026-05-01')],'2026-04-01','month')).toHaveLength(1));it('filtra por año',()=>expect(filterPeriod([movement('income',1),movement('income',1,'2025-05-01')],'2026-04-01','year')).toHaveLength(1))});
+describe('cálculos financieros',()=>{it('calcula ingresos, gastos, ahorro y tasa',()=>{expect(summary([movement('income',2000),movement('expense',500)])).toEqual({income:2000,expenses:500,savings:1500,rate:75})});it('evita dividir entre cero',()=>expect(summary([movement('expense',20)]).rate).toBe(0));it('filtra por mes',()=>expect(filterPeriod([movement('income',1),movement('income',1,'2026-05-01')],'2026-04-01','month',1)).toHaveLength(1));it('filtra por año',()=>expect(filterPeriod([movement('income',1),movement('income',1,'2025-05-01')],'2026-04-01','year',1)).toHaveLength(1))});
 describe('topCategories',()=>{
   const list=(n:number)=>Array.from({length:n},(_,i)=>({categoryId:`c${i}`,name:`C${i}`,value:n-i}));
   it('deja la lista intacta si cabe en el límite',()=>expect(topCategories(list(4),6)).toHaveLength(4));
@@ -16,19 +16,20 @@ describe('topCategories',()=>{
   it('sin límite explícito usa el tamaño de la rampa',()=>expect(topCategories(list(20))).toHaveLength(CATEGORY_LIMIT));
 });
 
+// Con ancla 1 el ciclo ES el mes natural: estos casos son los que existían antes del ciclo, intactos.
 describe('semanas del mes',()=>{
-  it('mapea el día 1 y el 7 a la semana 1',()=>{expect(weekOfMonth('2026-04-01')).toBe(1);expect(weekOfMonth('2026-04-07')).toBe(1)});
-  it('mapea el día 8 a la semana 2 y el 28 a la 4',()=>{expect(weekOfMonth('2026-04-08')).toBe(2);expect(weekOfMonth('2026-04-28')).toBe(4)});
-  it('agrupa los días 29 al 31 en la semana 5',()=>{expect(weekOfMonth('2026-03-29')).toBe(5);expect(weekOfMonth('2026-03-31')).toBe(5)});
-  it('recorta a 4 semanas en febrero de 28 días',()=>expect(weeksInMonth('2026-02-01')).toBe(4));
-  it('devuelve 5 semanas en febrero bisiesto',()=>expect(weeksInMonth('2028-02-01')).toBe(5));
-  it('devuelve 5 semanas en un mes normal',()=>expect(weeksInMonth('2026-04-15')).toBe(5));
+  it('mapea el día 1 y el 7 a la semana 1',()=>{expect(weekOfCycle('2026-04-01',1)).toBe(1);expect(weekOfCycle('2026-04-07',1)).toBe(1)});
+  it('mapea el día 8 a la semana 2 y el 28 a la 4',()=>{expect(weekOfCycle('2026-04-08',1)).toBe(2);expect(weekOfCycle('2026-04-28',1)).toBe(4)});
+  it('agrupa los días 29 al 31 en la semana 5',()=>{expect(weekOfCycle('2026-03-29',1)).toBe(5);expect(weekOfCycle('2026-03-31',1)).toBe(5)});
+  it('recorta a 4 semanas en febrero de 28 días',()=>expect(weeksInCycle('2026-02-01',1)).toBe(4));
+  it('devuelve 5 semanas en febrero bisiesto',()=>expect(weeksInCycle('2028-02-01',1)).toBe(5));
+  it('devuelve 5 semanas en un mes normal',()=>expect(weeksInCycle('2026-04-15',1)).toBe(5));
 });
 
 describe('weeklyBreakdown',()=>{
   const cat=(id:string,name:string,order:number,subs:[string,string][]):Category=>({id,name,type:'expense',order,archived:false,updatedAt:EPOCH_UPDATED_AT,subcategories:subs.map(([sid,sname],i)=>({id:sid,name:sname,order:i,archived:false,updatedAt:EPOCH_UPDATED_AT}))});
   const categories:Category[]=[{id:'inc',name:'Ingresos',type:'income',order:0,archived:false,updatedAt:EPOCH_UPDATED_AT,subcategories:[]},cat('fijos','Fijos',0,[['piso','Piso'],['luz','Luz']]),cat('ocio','Ocio',1,[['comida','Comida']])];
-  const run=(items:Movement[])=>weeklyBreakdown(items,categories,'2026-04-01');
+  const run=(items:Movement[])=>weeklyBreakdown(items,categories,'2026-04-01',1);
   const group=(items:Movement[],name:string)=>run(items).groups.find(g=>g.name===name)!;
   const spread=[movement('expense',10,'2026-04-03','fijos','piso'),movement('expense',20,'2026-04-10','fijos','piso'),movement('expense',30,'2026-04-25','fijos','piso')];
 
@@ -44,7 +45,7 @@ describe('weeklyBreakdown',()=>{
   it('agrupa en "Sin categoría" los movimientos con categoryId huérfano',()=>{const g=run([movement('expense',40,'2026-04-03','borrada')]);expect(g.groups.at(-1)).toMatchObject({name:'Sin categoría',total:40});expect(g.total).toBe(40)});
   it('no inventa la fila "Sin subcategoría" si no hace falta',()=>expect(group(spread,'Fijos').rows.map(r=>r.name)).toEqual(['Piso','Luz']));
   it('respeta el orden de categorías y subcategorías',()=>expect(run([]).groups.map(g=>g.name)).toEqual(['Fijos','Ocio']));
-  it('usa solo las semanas reales del mes',()=>expect(weeklyBreakdown([],categories,'2026-02-01').weeks).toEqual([1,2,3,4]));
+  it('usa solo las semanas reales del mes',()=>expect(weeklyBreakdown([],categories,'2026-02-01',1).weeks).toEqual([1,2,3,4]));
 });
 
 describe('meses de los cierres',()=>{
@@ -132,29 +133,29 @@ describe('sin clasificar',()=>{
   // El descuadre del ejemplo NO es un error: son exactamente los 300 € de principal amortizado de la
   // hipoteca. Contablemente pagaste 400 € de gasto; en la realidad 100 fueron intereses y 300, ahorro
   // en forma de menos deuda. Con un préstamo esto aparecerá todos los meses.
-  it('saca los 300 € del principal de la hipoteca cuando nadie lo teclea',()=>expect(unclassified(ejemplo,[...febrero,...marzo],movimientos,'2026-03')).toEqual({amount:300,realSavings:800,accountingSavings:500,liabilityContributed:0}));
-  it('cuadra en cero cuando se teclea el principal amortizado',()=>expect(unclassified(ejemplo,[...febrero,...marzoConPrincipal],movimientos,'2026-03')).toMatchObject({amount:0,liabilityContributed:300}));
+  it('saca los 300 € del principal de la hipoteca cuando nadie lo teclea',()=>expect(unclassified(ejemplo,[...febrero,...marzo],movimientos,'2026-03',1)).toEqual({amount:300,realSavings:800,accountingSavings:500,liabilityContributed:0}));
+  it('cuadra en cero cuando se teclea el principal amortizado',()=>expect(unclassified(ejemplo,[...febrero,...marzoConPrincipal],movimientos,'2026-03',1)).toMatchObject({amount:0,liabilityContributed:300}));
   // El principal corrige el lado contable, no el real: si sumara al ahorro real contaría dos veces la
   // misma bajada de deuda, que la variación del saldo ya recoge.
-  it('no toca el ahorro real al teclear el principal',()=>expect(unclassified(ejemplo,[...febrero,...marzoConPrincipal],movimientos,'2026-03')!.realSavings).toBe(800));
-  it('sin movimientos, todo el ahorro real está sin clasificar',()=>expect(unclassified(ejemplo,[...febrero,...marzo],[],'2026-03')!.amount).toBe(800));
-  it('ignora los movimientos de otros meses',()=>expect(unclassified(ejemplo,[...febrero,...marzo],[...movimientos,movement('expense',900,'2026-04-02')],'2026-03')!.amount).toBe(300));
-  it('devuelve null sin mes anterior con el que comparar, para pintar "—" y no un 0',()=>expect(unclassified(ejemplo,marzo,movimientos,'2026-03')).toBeNull());
+  it('no toca el ahorro real al teclear el principal',()=>expect(unclassified(ejemplo,[...febrero,...marzoConPrincipal],movimientos,'2026-03',1)!.realSavings).toBe(800));
+  it('sin movimientos, todo el ahorro real está sin clasificar',()=>expect(unclassified(ejemplo,[...febrero,...marzo],[],'2026-03',1)!.amount).toBe(800));
+  it('ignora los movimientos de otros meses',()=>expect(unclassified(ejemplo,[...febrero,...marzo],[...movimientos,movement('expense',900,'2026-04-02')],'2026-03',1)!.amount).toBe(300));
+  it('devuelve null sin mes anterior con el que comparar, para pintar "—" y no un 0',()=>expect(unclassified(ejemplo,marzo,movimientos,'2026-03',1)).toBeNull());
   // Una cuenta que no entra en el ahorro real tampoco puede corregirlo: su principal metería una
   // corrección fantasma que descuadraría la cifra en la dirección contraria.
-  it('no corrige con el principal de un pasivo que no está en los dos meses',()=>expect(unclassified(ejemplo,[closing('corriente','2026-02',10000),closing('corriente','2026-03',9500),closing('hipoteca','2026-03',99700,300)],[],'2026-03')).toMatchObject({amount:-500,liabilityContributed:0}));
+  it('no corrige con el principal de un pasivo que no está en los dos meses',()=>expect(unclassified(ejemplo,[closing('corriente','2026-02',10000),closing('corriente','2026-03',9500),closing('hipoteca','2026-03',99700,300)],[],'2026-03',1)).toMatchObject({amount:-500,liabilityContributed:0}));
 });
 
 describe('sin clasificar por cuenta',()=>{
   const movimientos=[movement('income',2000,'2026-03-05'),movement('expense',1100,'2026-03-12'),movement('expense',400,'2026-03-28')];
   const cierres=[...febrero,...marzo];
-  const reparto=(items:Movement[])=>unclassifiedByAccount(ejemplo,cierres,items,'2026-03')!;
+  const reparto=(items:Movement[])=>unclassifiedByAccount(ejemplo,cierres,items,'2026-03',1)!;
   const suma=(items:Movement[])=>reparto(items).reduce((n,r)=>n+r.amount,0);
 
   // El invariante de la fase: el global sigue siendo exacto, y el reparto tiene que sumarlo. Sin esto,
   // un desglose que no cuadra con la cifra de arriba es peor que no tener desglose.
-  it('las filas suman exactamente el descuadre global',()=>expect(suma(movimientos)).toBe(unclassified(ejemplo,cierres,movimientos,'2026-03')!.amount));
-  it('sigue sumándolo con los movimientos ya vinculados',()=>{const items=[inAccount('corriente',movimientos[0]),inAccount('corriente',movimientos[1]),inAccount('hipoteca',movimientos[2])];expect(suma(items)).toBe(unclassified(ejemplo,cierres,items,'2026-03')!.amount)});
+  it('las filas suman exactamente el descuadre global',()=>expect(suma(movimientos)).toBe(unclassified(ejemplo,cierres,movimientos,'2026-03',1)!.amount));
+  it('sigue sumándolo con los movimientos ya vinculados',()=>{const items=[inAccount('corriente',movimientos[0]),inAccount('corriente',movimientos[1]),inAccount('hipoteca',movimientos[2])];expect(suma(items)).toBe(unclassified(ejemplo,cierres,items,'2026-03',1)!.amount)});
 
   // Sin vincular nada, todo el flujo contable cae en la fila sentinel: ese dinero está en el total y
   // tiene que verse en algún sitio, aunque todavía no se sepa de qué cuenta salió.
@@ -165,7 +166,7 @@ describe('sin clasificar por cuenta',()=>{
   it('atribuye a la corriente su variación y sus movimientos',()=>expect(reparto([inAccount('corriente',movimientos[0]),inAccount('corriente',movimientos[1])]).find(r=>r.accountId==='corriente')).toEqual({accountId:'corriente',name:'corriente',realSavings:-500,accountingSavings:900,amount:-1400}));
   // El principal amortizado corrige también aquí: la hipoteca aporta +300 de ahorro real y su fila lo
   // descuenta, igual que hace el global.
-  it('descuenta el principal amortizado en la fila del pasivo',()=>{const cierresConPrincipal=[...febrero,closing('corriente','2026-03',9500),closing('broker','2026-03',6200,1000),closing('hipoteca','2026-03',99700,300)];expect(unclassifiedByAccount(ejemplo,cierresConPrincipal,[],'2026-03')!.find(r=>r.accountId==='hipoteca')!.realSavings).toBe(0)});
+  it('descuenta el principal amortizado en la fila del pasivo',()=>{const cierresConPrincipal=[...febrero,closing('corriente','2026-03',9500),closing('broker','2026-03',6200,1000),closing('hipoteca','2026-03',99700,300)];expect(unclassifiedByAccount(ejemplo,cierresConPrincipal,[],'2026-03',1)!.find(r=>r.accountId==='hipoteca')!.realSavings).toBe(0)});
 
   // Un traspaso no está modelado: sale de una cuenta y entra en otra, y si se registra en las dos puntas
   // ensucia el reparto con dos filas que se cancelan. El total, que es lo que se publica, no se entera.
@@ -174,11 +175,80 @@ describe('sin clasificar por cuenta',()=>{
     const filas=reparto(traspaso);
     expect(filas.find(r=>r.accountId==='corriente')!.accountingSavings).toBe(-1000);
     expect(filas.find(r=>r.accountId==='broker')!.accountingSavings).toBe(1000);
-    expect(suma(traspaso)).toBe(unclassified(ejemplo,cierres,traspaso,'2026-03')!.amount);
+    expect(suma(traspaso)).toBe(unclassified(ejemplo,cierres,traspaso,'2026-03',1)!.amount);
   });
 
-  it('omite la cuenta que no entra en el reparto ni tiene movimientos',()=>expect(unclassifiedByAccount([...ejemplo,account('vieja')],cierres,[],'2026-03')!.map(r=>r.accountId)).toEqual(['corriente','broker','hipoteca']));
-  it('devuelve null sin mes anterior con el que comparar',()=>expect(unclassifiedByAccount(ejemplo,marzo,movimientos,'2026-03')).toBeNull());
+  it('omite la cuenta que no entra en el reparto ni tiene movimientos',()=>expect(unclassifiedByAccount([...ejemplo,account('vieja')],cierres,[],'2026-03',1)!.map(r=>r.accountId)).toEqual(['corriente','broker','hipoteca']));
+  it('devuelve null sin mes anterior con el que comparar',()=>expect(unclassifiedByAccount(ejemplo,marzo,movimientos,'2026-03',1)).toBeNull());
+});
+
+// ---------------------------------------------------------------------------------------------------
+// El ciclo. La red de seguridad de todo el cambio es que **con ancla 1 nada se mueve**: los describe de
+// arriba son los de siempre, con sus mismos valores esperados, pasando 1. Aquí se prueba lo nuevo.
+// ---------------------------------------------------------------------------------------------------
+describe('ciclo mensual',()=>{
+  const dia=(bounds:{start:Date;end:Date})=>[bounds.start,bounds.end].map(d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`);
+
+  it('con ancla 1 el ciclo es el mes natural',()=>expect(dia(cycleAround('2026-04-10',1))).toEqual(['2026-04-01','2026-04-30']));
+  it('con ancla 26 el ciclo de agosto va del 26 de julio al 25 de agosto',()=>expect(dia(cycleBounds('2026-08',26))).toEqual(['2026-07-26','2026-08-25']));
+  // El caso que se vio en QA: el título y el rango tienen que contar lo mismo. Con ancla 25, estando en
+  // septiembre, el rango empieza en agosto —el mes ANTERIOR al del título— y termina en septiembre.
+  it('el rango del ciclo empieza el mes anterior al que lo titula',()=>{
+    expect(cycleOf('2026-08-25',25)).toBe('2026-09');
+    expect(rangeLabel(cycleBounds(cycleOf('2026-08-25',25),25))).toBe('25 ago – 24 sep');
+  });
+  // La frontera es el sentido entero del cambio: la nómina del 26 abre el ciclo en vez de cerrarlo.
+  it('el día 25 cae en el ciclo de julio y el 26 ya en el de agosto',()=>{expect(cycleOf('2026-07-25',26)).toBe('2026-07');expect(cycleOf('2026-07-26',26)).toBe('2026-08')});
+  // El ciclo se llama como el mes en que TERMINA, así que el 26 de julio ya pertenece al de agosto. Es
+  // la trampa que obliga a sacar el título de la barra de `cycleOf` y NO del mes de `selectedDate`: leer
+  // la fecha rotularía «julio» sobre un rango que empieza en julio, la incoherencia que el ciclo quita.
+  it('una fecha de julio pertenece al ciclo de agosto',()=>expect(cycleOf('2026-07-28',26)).toBe('2026-08'));
+  it('con ancla 1 la etiqueta del ciclo es el mes de la fecha',()=>expect(cycleOf('2026-07-26',1)).toBe('2026-07'));
+  it('incluye los dos extremos del ciclo',()=>expect(filterPeriod([movement('expense',1,'2026-07-26'),movement('expense',1,'2026-08-25'),movement('expense',1,'2026-08-26')],'2026-08-01','month',26)).toHaveLength(2));
+  // El día 1 del mes etiquetado siempre cae dentro de su ciclo: es lo que mantiene válido el puente
+  // `${month}-01` de unclassified() sin ningún caso especial, para cualquier ancla de 1 a 28.
+  it('el ciclo de una fecha siempre la contiene',()=>{for(const anchor of [1,2,14,26,28])for(const date of ['2026-01-01','2026-02-28','2026-07-26','2026-12-31']){const [start,end]=dia(cycleBounds(cycleOf(date,anchor),anchor));expect([start<=date,date<=end],`${date} con ancla ${anchor}`).toEqual([true,true])}});
+
+  it('cuenta las semanas desde el inicio del ciclo',()=>{expect(weekOfCycle('2026-07-26',26)).toBe(1);expect(weekOfCycle('2026-08-01',26)).toBe(1);expect(weekOfCycle('2026-08-02',26)).toBe(2)});
+  it('agrupa la cola del ciclo en la semana 5',()=>expect(weekOfCycle('2026-08-25',26)).toBe(5));
+  it('da 4 semanas cuando el ciclo dura 28 días',()=>expect(weeksInCycle('2026-03-01',28)).toBe(4));
+  // Febrero es la razón de acotar el ancla a 28: con 29-31 el ciclo de marzo no tendría inicio.
+  it('con ancla 28 el ciclo de marzo empieza el 28 de febrero',()=>expect(dia(cycleBounds('2026-03',28))).toEqual(['2026-02-28','2026-03-27']));
+  it('recorta el ancla al rango que todos los meses tienen',()=>{expect(clampCycleDay(31)).toBe(28);expect(clampCycleDay(0)).toBe(1);expect(clampCycleDay(NaN)).toBe(1)});
+
+  // El año son los doce ciclos, no el año natural: si no, la suma de los doce meses dejaría de cuadrar
+  // con el total del año y el mismo gasto saldría o no saldría según la vista.
+  it('el año con ancla 26 va del 26 de diciembre al 25 de diciembre',()=>expect(dia(periodBounds('2026-04-10','year',26))).toEqual(['2025-12-26','2026-12-25']));
+  it('el año es exactamente la suma de sus doce ciclos',()=>{
+    const items=Array.from({length:12},(_,i)=>movement('expense',10,`2026-${String(i+1).padStart(2,'0')}-10`));
+    const meses=Array.from({length:12},(_,i)=>summary(filterCycle(items,`2026-${String(i+1).padStart(2,'0')}`,26)).expenses);
+    expect(meses.reduce((n,x)=>n+x,0)).toBe(summary(filterPeriod(items,'2026-04-10','year',26)).expenses);
+  });
+  it('filterCycle acota un ciclo por su etiqueta, con los dos extremos',()=>{
+    const items=[movement('expense',1,'2026-07-25'),movement('expense',1,'2026-07-26'),movement('expense',1,'2026-08-25'),movement('expense',1,'2026-08-26')];
+    expect(filterCycle(items,'2026-08',26)).toHaveLength(2);
+  });
+  // Agrupar por mes natural pintaría este gasto en «dic», al otro extremo del eje.
+  it('la tendencia anual reparte por ciclo y no por mes natural',()=>{
+    const trend=trendData([movement('expense',50,'2025-12-28')],'2026-04-10','year',26);
+    expect(trend.find(p=>p.name==='ene')!.gastos).toBe(50);
+    expect(trend.find(p=>p.name==='dic')!.gastos).toBe(0);
+  });
+
+  // El ancla tiene que atravesar el patrimonio o el descuadre miente: el ahorro real sale de los cierres
+  // y el contable de los movimientos, y compararlos en ventanas distintas inventa un descuadre.
+  it('el descuadre usa la ventana del ciclo, no la del mes natural',()=>{
+    // El mismo ejemplo de la sección 6 con las fechas corridas al ciclo de marzo (26 feb – 25 mar).
+    const enCiclo=[movement('income',2000,'2026-02-26'),movement('expense',1100,'2026-03-12'),movement('expense',400,'2026-03-24')];
+    expect(unclassified(ejemplo,[...febrero,...marzo],enCiclo,'2026-03',26)!.amount).toBe(300);
+    // Con ancla 1 esos mismos movimientos caen a caballo de dos meses y el descuadre deja de cuadrar.
+    expect(unclassified(ejemplo,[...febrero,...marzo],enCiclo,'2026-03',1)!.amount).not.toBe(300);
+  });
+
+  it('escribe el rango con el año solo cuando el ciclo lo cruza',()=>{
+    expect(rangeLabel(cycleBounds('2026-08',26))).toBe('26 jul – 25 ago');
+    expect(rangeLabel(cycleBounds('2026-01',26))).toBe('26 dic 2025 – 25 ene 2026');
+  });
 });
 
 describe('meses sin cerrar',()=>{

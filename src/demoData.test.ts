@@ -59,7 +59,7 @@ describe('datos de la demo', () => {
     for (const month of months.slice(1)) {
       const delta = monthDelta(DEMO_ACCOUNTS, seed.closings, month);
       expect(delta?.complete, `mes incompleto: ${month}`).toBe(true);
-      expect(unclassified(DEMO_ACCOUNTS, seed.closings, seed.movements, month)?.amount).toBeCloseTo(0, 6);
+      expect(unclassified(DEMO_ACCOUNTS, seed.closings, seed.movements, month, 1)?.amount).toBeCloseTo(0, 6);
     }
   });
 

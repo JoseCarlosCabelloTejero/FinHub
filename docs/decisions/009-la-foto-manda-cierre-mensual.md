@@ -22,6 +22,9 @@ cuenta?) y la **política de borrado** (¿lápidas como los movimientos, o algo 
 1. **La foto manda.** Cada mes se escribe el saldo real de cada cuenta (un **cierre**); los movimientos
    *explican* el cambio, no lo definen. La diferencia entre ambas fuentes es una funcionalidad (el
    "sin clasificar"), no un error.
+   > Desde [[012-mes-financiero-anclado-al-cobro]] ese "mes" es un **ciclo** anclado al día de cobro. El
+   > `month` sigue siendo `'YYYY-MM'` y nada de este ADR cambió; lo que sí exige es que `unclassified()`
+   > cruce al mundo día **con el mismo ancla**, o compararía dos ventanas distintas.
 2. **El grano del conflicto es `(cuenta, mes)`**, materializado en un **id determinista**
    `${accountId}:${month}`: dos dispositivos que cierren la misma cuenta el mismo mes convergen a la
    **misma fila** y el LWW por fila resuelve solo. El check `id = account_id || ':' || month` en
@@ -59,4 +62,4 @@ cuenta?) y la **política de borrado** (¿lápidas como los movimientos, o algo 
 
 ## Relacionadas
 
-[[patrimonio]] · [[sync-model]] · [[postgres-schema]] · [[002-lww-con-updated-at-text]] · [[003-outbox-en-indexeddb]]
+[[patrimonio]] · [[sync-model]] · [[postgres-schema]] · [[002-lww-con-updated-at-text]] · [[003-outbox-en-indexeddb]] · [[012-mes-financiero-anclado-al-cobro]]

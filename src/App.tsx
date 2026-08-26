@@ -2,7 +2,7 @@ import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useS
 import { ArrowDownLeft, ArrowUpRight, BarChart3, CalendarRange, ChevronDown, ChevronUp, CirclePlus, Landmark, LayoutDashboard, List, Pencil, Plus, Search, Settings2, Table2, Trash2, WalletCards, X } from 'lucide-react';
 import { addMonths, addYears, format, parseISO, subMonths, subYears } from 'date-fns';
 import { es } from 'date-fns/locale';
-import { categoryData, filterPeriod, money, percent, summary, topCategories, trendData, weeklyBreakdown } from './calculations';
+import { categoryData, clampCycleDay, CYCLE_DAY_MAX, cycleBounds, cycleOf, filterPeriod, money, monthLabel, percent, periodBounds, rangeLabel, summary, topCategories, trendData, weeklyBreakdown } from './calculations';
 import type { WeeklyRow } from './calculations';
 import { bootstrapData, getAllData, loadPreferences, savePreferences } from './db';
 // Las escrituras pasan por sync.ts y no por db.ts: además de guardar en IndexedDB encolan la
@@ -49,7 +49,7 @@ export default function App() {
 }
 
 function Finances() {
-  const [page,setPage]=useState<Page>('summary'); const [movements,setMovements]=useState<Movement[]>([]); const [categories,setCategories]=useState<Category[]>([]); const [accounts,setAccounts]=useState<Account[]>([]); const [closings,setClosings]=useState<Closing[]>([]); const [prefs,setPrefs]=useState<Preferences>({periodMode:'month',selectedDate:today}); const [loading,setLoading]=useState(true); const [notice,setNotice]=useState(''); const [modal,setModal]=useState(false); const [editing,setEditing]=useState<Movement|null>(null); const [sheet,setSheet]=useState(false); const [ask,setAsk]=useState<Confirm|null>(null);
+  const [page,setPage]=useState<Page>('summary'); const [movements,setMovements]=useState<Movement[]>([]); const [categories,setCategories]=useState<Category[]>([]); const [accounts,setAccounts]=useState<Account[]>([]); const [closings,setClosings]=useState<Closing[]>([]); const [prefs,setPrefs]=useState<Preferences>({periodMode:'month',selectedDate:today,cycleStartDay:1}); const [loading,setLoading]=useState(true); const [notice,setNotice]=useState(''); const [modal,setModal]=useState(false); const [editing,setEditing]=useState<Movement|null>(null); const [sheet,setSheet]=useState(false); const [ask,setAsk]=useState<Confirm|null>(null);
   const reload=async()=>{const data=await getAllData();setMovements(data.movements);setCategories(data.categories.sort((a,b)=>a.order-b.order));setAccounts(data.accounts.sort((a,b)=>a.order-b.order));setClosings(data.closings);};
   // El sync necesita poder recargar la pantalla cuando el pull trae algo, pero `reload` es una
   // función nueva en cada render: capturarla directamente congelaría la primera. El ref siempre
@@ -68,7 +68,7 @@ function Finances() {
   // scrollTo desde JS. En efecto y no en el onClick de los navs, para cubrir también los cambios
   // programáticos y no duplicar la línea en el nav lateral y en el de móvil.
   useEffect(()=>{window.scrollTo(0,0)},[page]);
-  const inPeriod=useMemo(()=>filterPeriod(movements,prefs.selectedDate,prefs.periodMode),[movements,prefs]); const totals=useMemo(()=>summary(inPeriod),[inPeriod]);
+  const inPeriod=useMemo(()=>filterPeriod(movements,prefs.selectedDate,prefs.periodMode,prefs.cycleStartDay),[movements,prefs]); const totals=useMemo(()=>summary(inPeriod),[inPeriod]);
   // useCallback para poder usarlo como dependencia de los efectos de aviso sin rearmarlos en cada render.
   const flash=useCallback((text:string)=>{setNotice(text);window.setTimeout(()=>setNotice(''),2500)},[]);
   // Un único suscriptor al estado del sync; de aquí baja por props al chip y a la nota del aside.
@@ -109,24 +109,44 @@ function Finances() {
     {page==='summary'&&<Summary prefs={prefs} setPrefs={setPrefs} totals={totals} items={inPeriod} categories={categories}/>}
     {page==='weekly'&&<Weekly prefs={prefs} setPrefs={setPrefs} movements={movements} categories={categories}/>}
     {page==='movements'&&<Movements items={movements} categories={categories} accounts={accounts} onEdit={openForm} onDelete={deleteOne}/>}
-    {page==='patrimonio'&&<Patrimonio accounts={accounts} closings={closings} movements={movements} reload={reload} onNotice={flash}/>}
+    {page==='patrimonio'&&<Patrimonio accounts={accounts} closings={closings} movements={movements} cycleStartDay={prefs.cycleStartDay} reload={reload} onNotice={flash}/>}
     {page==='categories'&&<Categories categories={categories} reload={reload} onNotice={flash} onAsk={setAsk}/>}
     </main><div className="mobile-nav">{pages.map(([id,Icon,label])=><button key={id} className={page===id?'active':''} onClick={()=>setPage(id)}><Icon/><small>{label}</small></button>)}</div>
     {modal&&<MovementModal initial={editing} categories={categories} accounts={accounts} onClose={()=>setModal(false)} onSave={onSaved}/>}{sheet&&<SessionSheet state={sync} onSignOut={signOff} onClose={()=>setSheet(false)}/>}{ask&&<ConfirmDialog {...ask} onCancel={()=>setAsk(null)}/>}<div className="sr-live" aria-live="polite">{notice}</div>{notice&&<div className="toast">{notice}</div>}
   </div>;
 }
 
-const monthTitle=(date:string)=>format(parseISO(date),'MMMM yyyy',{locale:es});
 /** Barra de periodo compartida. Con `modes={false}` (vista semanal) desaparece el selector Mes/Año y
  *  las flechas se mueven siempre de mes en mes, sin tocar el `periodMode` global que usa el Resumen. */
 function PeriodBar({prefs,setPrefs,modes=true}:{prefs:Preferences;setPrefs:(p:Preferences)=>void;modes?:boolean}){
   const byYear=modes&&prefs.periodMode==='year';
   const shift=(d:number)=>{const date=parseISO(prefs.selectedDate);setPrefs({...prefs,selectedDate:format(byYear?(d>0?addYears(date,1):subYears(date,1)):(d>0?addMonths(date,1):subMonths(date,1)),'yyyy-MM-dd')})};
-  return <section className="period-bar">{modes?<div className="segmented"><button className={prefs.periodMode==='month'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'month'})}>Mes</button><button className={prefs.periodMode==='year'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'year'})}>Año</button></div>:<span/>}<div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>shift(-1)}>‹</button><strong>{byYear?format(parseISO(prefs.selectedDate),'yyyy'):monthTitle(prefs.selectedDate)}</strong><button aria-label="Periodo siguiente" onClick={()=>shift(1)}>›</button></div></section>;
+  // El título sale del CICLO y no del mes de `selectedDate`: el ciclo se etiqueta por el mes en que
+  // termina, así que con ancla 25 el 25 de agosto pertenece al de septiembre. Leer el mes de la fecha
+  // rotulaba «agosto» sobre el rango «25 ago – 24 sep», dejando título e inicio del rango en el mismo
+  // mes — justo la confusión que el ciclo viene a quitar.
+  const cycle=cycleOf(prefs.selectedDate,prefs.cycleStartDay);
+  // El rango se muestra SIEMPRE, también con ancla 1 («1 – 30 sep»): es el único sitio donde se descubre
+  // el ajuste, y sin él «septiembre» pasaría a significar algo que no está escrito en ninguna parte.
+  const range=rangeLabel(byYear?periodBounds(prefs.selectedDate,'year',prefs.cycleStartDay):cycleBounds(cycle,prefs.cycleStartDay));
+  // Un <details> nativo solo se cierra desde su propio <summary>: ni el clic fuera ni Escape lo tocan.
+  // Se cierra por el DOM y no con estado de React porque el estado abierto/cerrado vive en el elemento.
+  const box=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    const away=(e:Event)=>{const el=box.current;if(el?.open&&!el.contains(e.target as Node))el.open=false};
+    const esc=(e:KeyboardEvent)=>{const el=box.current;if(e.key==='Escape'&&el?.open){el.open=false;el.querySelector('summary')?.focus()}};
+    document.addEventListener('pointerdown',away);document.addEventListener('keydown',esc);
+    return()=>{document.removeEventListener('pointerdown',away);document.removeEventListener('keydown',esc)};
+  },[]);
+  return <section className="period-bar">{modes?<div className="segmented"><button className={prefs.periodMode==='month'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'month'})}>Mes</button><button className={prefs.periodMode==='year'?'active':''} onClick={()=>setPrefs({...prefs,periodMode:'year'})}>Año</button></div>:<span/>}<div className="period-nav"><button aria-label="Periodo anterior" onClick={()=>shift(-1)}>‹</button><div className="period-title"><strong>{byYear?cycle.slice(0,4):monthLabel(cycle)}</strong>
+    {/* <details> y no un popover: es el patrón que ya usa Patrimonio para los bloques explicativos, y
+        trae gratis el foco, el teclado y el cierre sin inventarse un clic-fuera. */}
+    <details className="cycle-setting" ref={box}><summary>{range}</summary><div><label>Mi mes empieza el día <input type="number" min={1} max={CYCLE_DAY_MAX} value={prefs.cycleStartDay} onChange={e=>setPrefs({...prefs,cycleStartDay:clampCycleDay(Number(e.target.value))})}/></label><p>Ponlo el día que cobras, o un par de días antes si a veces te la adelantan por caer en fin de semana. Con <b>1</b> los periodos son meses naturales.</p></div></details>
+  </div><button aria-label="Periodo siguiente" onClick={()=>shift(1)}>›</button></div></section>;
 }
 
 function Summary({prefs,setPrefs,totals,items,categories}:{prefs:Preferences;setPrefs:(p:Preferences)=>void;totals:ReturnType<typeof summary>;items:Movement[];categories:Category[]}){
-  const trend=trendData(items,prefs.selectedDate,prefs.periodMode); const cat=topCategories(categoryData(items,categories));
+  const trend=trendData(items,prefs.selectedDate,prefs.periodMode,prefs.cycleStartDay); const cat=topCategories(categoryData(items,categories));
   return <><PeriodBar prefs={prefs} setPrefs={setPrefs}/>
   <section className="stats"><Stat label="Ingresos" value={totals.income} icon={<ArrowUpRight/>} tone="green"/><Stat label="Gastos" value={totals.expenses} icon={<ArrowDownLeft/>} tone="red"/><Stat label="Ahorro" value={totals.savings} icon={<WalletCards/>} tone={totals.savings>=0?'neutral':'red'}/><Stat label="Tasa de ahorro" text={`${totals.rate.toFixed(1)} %`} icon={<BarChart3/>} tone="neutral"/></section>
   {items.length===0?<Empty icon={<BarChart3/>} title="Todavía no hay datos en este periodo" text="Añade tu primer ingreso o gasto para empezar a ver la evolución de tus finanzas."/>:<Suspense fallback={<div className="chart-loading">Dibujando gráficos…</div>}><section className="charts"><article className="chart wide"><h2>Evolución del periodo</h2><p>Ingresos, gastos y ahorro</p><TrendChart data={trend}/></article><article className="chart"><h2>Gastos por categoría</h2><p>Dónde se va tu dinero</p><ExpenseChart data={cat}/></article><article className="chart"><h2>Comparación temporal</h2><p>{prefs.periodMode==='month'?'Vista semanal':'Vista mensual'}</p><WeeklyChart data={trend}/></article></section></Suspense>}</>;
@@ -136,17 +156,17 @@ function Weekly({prefs,setPrefs,movements,categories}:{prefs:Preferences;setPref
   const [showEmpty,setShowEmpty]=useState(false);
   // Siempre por mes: la vista semanal ignora prefs.periodMode a propósito, así navegar aquí no
   // cambia el modo que verá el Resumen. Lo que sí se comparte es selectedDate.
-  const inMonth=useMemo(()=>filterPeriod(movements,prefs.selectedDate,'month'),[movements,prefs.selectedDate]);
-  const grid=useMemo(()=>weeklyBreakdown(inMonth,categories,prefs.selectedDate),[inMonth,categories,prefs.selectedDate]);
+  const inMonth=useMemo(()=>filterPeriod(movements,prefs.selectedDate,'month',prefs.cycleStartDay),[movements,prefs.selectedDate,prefs.cycleStartDay]);
+  const grid=useMemo(()=>weeklyBreakdown(inMonth,categories,prefs.selectedDate,prefs.cycleStartDay),[inMonth,categories,prefs.selectedDate,prefs.cycleStartDay]);
   const groups=showEmpty?grid.groups:grid.groups.filter(g=>g.total>0).map(g=>({...g,rows:g.rows.filter(r=>r.total>0)}));
   // Celda vacía como guion, no como "0,00 €": en una rejilla de 8 columnas los ceros tapan los importes reales.
   const cash=(v:number)=>v?money.format(v):<span className="zero">—</span>;
   const cells=(r:WeeklyRow)=><>{r.weeks.map((v,i)=><td key={i} className="amount">{cash(v)}</td>)}<td className="amount total">{cash(r.total)}</td><td className="amount">{r.percent===null||!r.total?<span className="zero">—</span>:percent.format(r.percent/100)}</td></>;
   return <><PeriodBar prefs={prefs} setPrefs={setPrefs} modes={false}/>
-  <div className="weekly-toolbar"><p>{grid.income?<>Gasto por categoría y semana. Los porcentajes son sobre los ingresos del mes: <b className="income">{money.format(grid.income)}</b>.</>:'Gasto por categoría y semana. Sin ingresos registrados este mes, la columna % queda vacía.'}</p><label className="switch"><input type="checkbox" checked={showEmpty} onChange={e=>setShowEmpty(e.target.checked)}/>Mostrar categorías sin gasto</label></div>
-  {grid.total===0?<Empty icon={<CalendarRange/>} title="Sin gastos este mes" text="Cuando registres gastos verás aquí en qué semana se fue cada euro, categoría por categoría."/>:<div className="table-wrap weekly-table"><table>
-    <caption className="sr-only">Gasto por categoría y semana de {monthTitle(prefs.selectedDate)}</caption>
-    <thead><tr><th scope="col">Categoría</th>{grid.weeks.map(w=><th key={w} scope="col" className="amount">Semana {w}</th>)}<th scope="col" className="amount">Total mes</th><th scope="col" className="amount">%</th></tr></thead>
+  <div className="weekly-toolbar"><p>{grid.income?<>Gasto por categoría y semana. Los porcentajes son sobre los ingresos del periodo: <b className="income">{money.format(grid.income)}</b>.</>:'Gasto por categoría y semana. Sin ingresos registrados en este periodo, la columna % queda vacía.'}</p><label className="switch"><input type="checkbox" checked={showEmpty} onChange={e=>setShowEmpty(e.target.checked)}/>Mostrar categorías sin gasto</label></div>
+  {grid.total===0?<Empty icon={<CalendarRange/>} title="Sin gastos en este periodo" text="Cuando registres gastos verás aquí en qué semana se fue cada euro, categoría por categoría."/>:<div className="table-wrap weekly-table"><table>
+    <caption className="sr-only">Gasto por categoría y semana de {monthLabel(cycleOf(prefs.selectedDate,prefs.cycleStartDay))}</caption>
+    <thead><tr><th scope="col">Categoría</th>{grid.weeks.map(w=><th key={w} scope="col" className="amount">Semana {w}</th>)}<th scope="col" className="amount">Total</th><th scope="col" className="amount">%</th></tr></thead>
     <tbody>{groups.map(g=><Fragment key={g.id}><tr className={`group-row ${g.archived?'archived':''}`}><th scope="row">{g.name}</th>{cells(g)}</tr>{g.rows.map(r=><tr key={r.id} className={r.archived?'archived':''}><th scope="row">{r.name}</th>{cells(r)}</tr>)}</Fragment>)}</tbody>
     <tfoot><tr><th scope="row">Total semana</th>{grid.weekTotals.map((v,i)=><td key={i} className="amount">{cash(v)}</td>)}<td className="amount total">{cash(grid.total)}</td><td className="amount">{grid.percent===null?<span className="zero">—</span>:percent.format(grid.percent/100)}</td></tr></tfoot>
   </table></div>}</>;

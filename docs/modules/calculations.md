@@ -18,23 +18,52 @@ donde viven los tests.
 
 Se importan también desde [[charts]]; no dupliques formateadores nuevos por ahí.
 
+## El ciclo
+
+El "mes" de la app empieza el día que cobras, no el 1 → [[012-mes-financiero-anclado-al-cobro]]. El día
+lo pone `prefs.cycleStartDay` (**1..28**; 1 = mes natural) y baja como parámetro `anchor` a todo lo demás.
+
+| Función | Qué devuelve |
+|---|---|
+| `CYCLE_DAY_MAX` / `clampCycleDay(day)` | El tope 28 y el recorte a `1..28` (los días que **todos** los meses tienen) |
+| `cycleAround(date, anchor)` | `{ start, end }` del ciclo que contiene una fecha, extremos incluidos |
+| `cycleOf(date, anchor)` | La etiqueta `'yyyy-MM'` de su ciclo, **por el mes en que termina** |
+| `cycleBounds(month, anchor)` | El camino inverso: los límites del ciclo con esa etiqueta |
+| `currentCycle(anchor)` | El ciclo en curso |
+| `rangeLabel({start, end})` | `'26 jul – 25 ago'`, con año si el ciclo cruza diciembre |
+
+`cycleBounds` se apoya en que **el día 1 del mes etiquetado cae siempre dentro de su ciclo** para
+cualquier ancla de 1 a 28: es lo que evita un caso especial para el ancla 1. Tiene test de propiedad:
+`cycleBounds(cycleOf(d, a), a)` contiene `d` para cualquier fecha y cualquier ancla.
+
+> ⚠️ **El título de una pantalla sale de `cycleOf()`, nunca del mes de `selectedDate`.** Con ancla 25 el
+> 25 de agosto pertenece al ciclo de *septiembre*, y leer el mes de la fecha rotularía «agosto» sobre un
+> rango que empieza en agosto → [[ui-app]]. Tiene test con ese caso exacto.
+
 ## Periodo
 
 | Función | Qué devuelve |
 |---|---|
-| `periodBounds(date, mode)` | `{ start, end }` del mes o del año |
-| `filterPeriod(items, date, mode)` | Los movimientos dentro del periodo |
+| `periodBounds(date, mode, anchor)` | `{ start, end }` del ciclo, o del año como **los doce ciclos** |
+| `filterPeriod(items, date, mode, anchor)` | Los movimientos dentro del periodo de una **fecha** |
+| `filterCycle(items, month, anchor)` | Los movimientos de un ciclo dado por su **etiqueta** `'yyyy-MM'` |
 | `summary(items)` | `{ income, expenses, savings, rate }` — `rate` es 0 si no hay ingresos (**nunca dividir entre cero**) |
-| `weekOfMonth(date)` | Semana 1-5 **por día natural** |
-| `weeksInMonth(date)` | Columnas reales del mes: 4 en un febrero de 28 días, 5 en el resto |
-| `trendData(items, date, mode)` | Serie para el gráfico: 5 semanas o 12 meses |
+| `weekOfCycle(date, anchor)` | Semana 1-5 **por día transcurrido del ciclo** |
+| `weeksInCycle(date, anchor)` | Columnas reales del ciclo: 4 cuando dura 28 días, 5 en el resto |
+| `trendData(items, date, mode, anchor)` | Serie para el gráfico: 5 semanas o 12 ciclos |
 
-`weekOfMonth` y `weeksInMonth` las comparten `trendData()` y `weeklyBreakdown()` **a propósito**: si
+`anchor` es **obligatorio, sin default**. Es deliberado: un default de 1 dejaría que una llamada nueva se
+quedara en silencio en el mes natural, y así el compilador señala todas.
+
+`weekOfCycle` y `weeksInCycle` las comparten `trendData()` y `weeklyBreakdown()` **a propósito**: si
 divergieran, el gráfico y la tabla contarían el mismo gasto en semanas distintas. → [[periodos]]
 
-## `weeklyBreakdown(items, categories, date)`
+En modo año `trendData` agrupa por `cycleOf()` y no por el mes natural de la fecha: con ancla 26 un gasto
+del 28 de diciembre pertenece al ciclo de enero, y `getMonth()` lo pintaría en «dic».
 
-El cruce gasto × semana de la vista Semanal. `items` **debe venir ya filtrado al mes**. Devuelve
+## `weeklyBreakdown(items, categories, date, anchor)`
+
+El cruce gasto × semana de la vista Semanal. `items` **debe venir ya filtrado al ciclo**. Devuelve
 `{ weeks, groups, weekTotals, total, income, percent }`, con `groups` = categorías de gasto y, dentro,
 filas de subcategoría.
 
@@ -70,13 +99,17 @@ El hash colisiona por fuerza con 10 categorías sobre 5 tonos, y ese era el defe
 
 ## Patrimonio: cuentas y cierres
 
-Un cierre vive en un **mes** (`'YYYY-MM'`), no en una fecha. Nada de este bloque pasa por `filterPeriod`
-ni por `periodBounds`, que trabajan con días: los helpers de mes son propios. Confundir las dos cosas es
-el riesgo 4 de [[patrimonio]] → [[periodos]]
+Un cierre vive en un **ciclo** (`'YYYY-MM'`), no en una fecha. Nada de este bloque pasa por
+`filterPeriod` ni por `periodBounds`, que trabajan con días: los helpers de mes son propios. Confundir
+las dos cosas es el riesgo 4 de [[patrimonio]] → [[periodos]]
+
+La etiqueta **no cambia de forma con el ancla** —sigue siendo `'YYYY-MM'`—, solo cambia qué días abarca.
+Por eso toda la aritmética de mes de aquí abajo (`shiftMonth`, `previousMonth`, `closingId`, `monthLabel`,
+`netWorthSeries`…) se quedó intacta al introducir el ciclo: solo las dos funciones que cruzan al mundo
+día, `unclassified` y `unclassifiedByAccount`, necesitan el ancla.
 
 | Función | Qué devuelve |
 |---|---|
-| `currentMonth()` | El mes en curso como `'2026-08'` |
 | `shiftMonth(month, delta)` | El mes desplazado; el salto de año lo resuelve `date-fns` (`2026-01` → `2025-12`) |
 | `previousMonth(month)` | `shiftMonth(month, -1)` |
 | `monthLabel(month)` | `'marzo 2026'` para la UI |
@@ -90,8 +123,8 @@ el riesgo 4 de [[patrimonio]] → [[periodos]]
 | `netWorthSeries(accounts, closings)` | La serie del gráfico: `{ month, name, value }` por mes, con `value: null` en los meses sin cierre |
 | `monthDelta(accounts, closings, month)` | `{ delta, realSavings, returns, complete }`, o `null` si no hay nada que comparar |
 | `investmentReturns(accounts, closings, month)` | Lo que puso el mercado en cada cuenta de inversión |
-| `unclassified(accounts, closings, movements, month)` | El descuadre del mes y sus piezas, o `null` si `monthDelta` no tiene con qué comparar |
-| `unclassifiedByAccount(accounts, closings, movements, month)` | El mismo descuadre repartido por cuenta, con una fila sentinel "Sin cuenta" |
+| `unclassified(accounts, closings, movements, month, anchor)` | El descuadre del mes y sus piezas, o `null` si `monthDelta` no tiene con qué comparar |
+| `unclassifiedByAccount(accounts, closings, movements, month, anchor)` | El mismo descuadre repartido por cuenta, con una fila sentinel "Sin cuenta" |
 | `monthsWithoutClosing(closings, from)` | Los meses sin cierre desde `from` hacia atrás, ascendentes; `[]` si no hay histórico |
 
 Cinco reglas que sostienen estas funciones:
@@ -152,9 +185,11 @@ Tres decisiones que no son obvias:
 - **El ahorro real se toma de `monthDelta().realSavings`, no se recalcula.** Dos cálculos paralelos de la
   misma variación acabarían divergiendo y romperían la identidad Δ = ahorro + rentabilidad. Misma razón
   por la que `monthDelta` e `investmentReturns` comparten `monthPairs`.
-- **El ahorro contable es `summary(filterPeriod(movements, `${month}-01`, 'month')).savings`**, y es la
-  **única unión permitida entre el mundo mes y el mundo fecha** de todo el bloque. Los movimientos viven en
-  días; el cierre, en meses.
+- **El ahorro contable es `summary(filterCycle(movements, month, anchor)).savings`**, y es la **única
+  unión permitida entre el mundo mes y el mundo fecha** de todo el bloque. Los movimientos
+  viven en días; el cierre, en ciclos. Tiene que ir con el **mismo ancla** que el resto de la app: si los
+  movimientos se agruparan por ciclo y los cierres por mes natural, esto compararía dos ventanas distintas
+  y el descuadre mentiría todos los meses → [[012-mes-financiero-anclado-al-cobro]]
 - **El aportado de un pasivo resta del lado contable, no suma al real.** En un pasivo "aportado" significa
   *principal amortizado*, y la variación del saldo ya lo cuenta: sumarlo al ahorro real lo contaría dos
   veces. Lo que corrige es el lado contable, donde la cuota entera se registró como gasto cuando una parte

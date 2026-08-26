@@ -32,6 +32,9 @@ const LEGACY_DB_NAME = 'cielo-finanzas';
 // único registro y getSyncMeta lo mergea con estos defaults, así que un registro viejo se completa
 // solo al leerlo.
 const DEFAULT_SYNC_META: SyncMeta = { userId: null, dataUserId: null, migratedAt: null, lastSyncAt: null, wipeEpoch: 0, lastStampAt: null, lastFingerprint: null };
+// Solo los campos que pueden faltar en un registro viejo: `selectedDate` siempre está, porque el store
+// nace del primer guardado y ese ya la llevaba.
+const DEFAULT_PREFERENCES = { periodMode: 'month', cycleStartDay: 1 } as const;
 const META_KEY = 'sync';
 
 // true solo si la base "finhub-finanzas" no existía y se ha creado ahora mismo (oldVersion 0):
@@ -108,7 +111,10 @@ export async function getCategory(id: string) { return (await dbPromise).get('ca
 export async function saveAccount(account: Account) { return (await dbPromise).put('accounts', account); }
 export async function saveClosing(closing: Closing) { return (await dbPromise).put('closings', closing); }
 export async function savePreferences(value: Preferences) { return (await dbPromise).put('preferences', value, 'main'); }
-export async function loadPreferences() { return (await dbPromise).get('preferences', 'main'); }
+// Se mezcla con los defaults al leer, igual que getSyncMeta: un registro guardado antes de que existiera
+// `cycleStartDay` llega sin él, y App.tsx hace `setPrefs(saved)` tal cual. Sin esta mezcla, el campo
+// entraría en el estado como undefined y los cálculos del ciclo recibirían NaN.
+export async function loadPreferences() { const saved = await (await dbPromise).get('preferences', 'main'); return saved && { ...DEFAULT_PREFERENCES, ...saved }; }
 // Vacía también outbox y meta: dejar ops encoladas tras un "Borrar todo" repoblaría el servidor
 // recién vaciado. meta es bookkeeping reconstruible (el epoch se relee, la migración es idempotente).
 export async function clearAllData() { const db = await dbPromise; const tx = db.transaction(['movements','categories','preferences','outbox','meta','accounts','closings'], 'readwrite'); await Promise.all([tx.objectStore('movements').clear(),tx.objectStore('categories').clear(),tx.objectStore('preferences').clear(),tx.objectStore('outbox').clear(),tx.objectStore('meta').clear(),tx.objectStore('accounts').clear(),tx.objectStore('closings').clear(),tx.done]); await bootstrapData(); }

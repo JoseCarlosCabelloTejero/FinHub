@@ -39,7 +39,10 @@ export interface Movement {
   updatedAt: string;
 }
 
-export interface Preferences { periodMode: 'month' | 'year'; selectedDate: string }
+// `cycleStartDay` es el día en que empieza tu mes financiero: el día que cobras. 1 = mes natural, que
+// es el comportamiento con el que nació la app y el default de quien no lo toque. No viaja al servidor,
+// como el resto de las preferencias, así que cada dispositivo lleva el suyo.
+export interface Preferences { periodMode: 'month' | 'year'; selectedDate: string; cycleStartDay: number }
 
 // El signo con el que la cuenta entra en el patrimonio. Nunca lo teclea la persona junto al importe:
 // el saldo de un cierre es siempre positivo y un pasivo resta al agregarse (mismo invariante que

@@ -33,9 +33,9 @@ barato que grepear `src/` entero y el esquema SQL.
 
 - [[movimientos]] — la entidad central: ingreso o gasto.
 - [[categorias]] — categorías y subcategorías. **Nunca se borran, se archivan.**
-- [[periodos]] — mes/año y las semanas 1-5 por día natural.
-- [[patrimonio]] — cuentas, cierres mensuales, Δ con ahorro/rentabilidad y descuadre. Hechas F1a-F2;
-  pendientes el descuadre "sin clasificar" (F3) y la vinculación movimiento→cuenta (F4).
+- [[periodos]] — el **ciclo** anclado al día de cobro, el año como doce ciclos y las semanas 1-5.
+- [[patrimonio]] — cuentas, cierres mensuales, Δ con ahorro/rentabilidad y descuadre. Implementado por
+  completo en cinco fases.
 - [[preferencias]] — lo único que no se sincroniza, y por qué.
 - [[sync-model]] — outbox, LWW, lápidas, epoch de borrado.
 
@@ -71,6 +71,7 @@ barato que grepear `src/` entero y el esquema SQL.
 - [[009-la-foto-manda-cierre-mensual]] — patrimonio: cierre por (cuenta, mes) con id determinista, sin lápidas.
 - [[010-modo-demo]] — probar la app sin cuenta: base de IndexedDB aparte y sync apagado.
 - [[011-huella-de-sincronizacion]] — no descargar nada cuando nada ha cambiado (y por qué no es lazy load).
+- [[012-mes-financiero-anclado-al-cobro]] — el mes de la app empieza el día que cobras, no el 1.
 
 ## Cómo está organizado el grafo
 

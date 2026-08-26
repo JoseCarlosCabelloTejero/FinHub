@@ -27,6 +27,8 @@ describe('migración de nombre de base (rebranding Cielo → FinHub)',()=>{
     const {categories,movements}=await getAllData();
     expect(movements).toEqual([expect.objectContaining({id:'m1',amount:10})]);
     expect(categories.find(c=>c.id==='expense-coche')).toBeTruthy();
-    expect(await loadPreferences()).toEqual({theme:'dark'});
+    // Lo copiado se conserva y los campos que hoy existen se completan con sus defaults al leer: es la
+    // misma mezcla que protege a un registro guardado antes de que naciera `cycleStartDay`.
+    expect(await loadPreferences()).toEqual({periodMode:'month',cycleStartDay:1,theme:'dark'});
   });
 });
